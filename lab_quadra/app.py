@@ -4,8 +4,8 @@ from decimal import Decimal
 from collections import defaultdict
 import streamlit as st
 from reduction_2026 import observed_t1_rate, estimate_standard_split
-st.set_page_config(page_title="PaieDyali Entreprise - laboratoire Quadra",layout="wide")
-st.title("PaieDyali Entreprise - Laboratoire Quadra")
+st.set_page_config(page_title="PaieDyali Entreprise - laboratoire",layout="wide")
+st.title("PaieDyali Entreprise - Laboratoire Quadra / Silae")
 st.caption("Réservé aux bulletins fictifs de test. Ventilations expérimentales, non certifiées.")
 secret=os.getenv("PAIEDYALI_TEST_PASSWORD","")
 if not secret:st.error("Mot de passe non configuré");st.stop()
@@ -471,20 +471,27 @@ def parse(path):
         q["groups"]=dict(groups)
         q["delta"]=None if q["pat"] is None else sum(x[1] for x in groups.values())-q["pat"]
     return found,errors
-uploaded=st.file_uploader("Importer un PDF de bulletins Quadra du même dossier et du même mois",type="pdf")
-if uploaded is None:st.info("Import de bulletins Quadra à texte sélectionnable, sans OCR.");st.stop()
+software=st.radio("Logiciel de paie",["Quadra","Silae (V1 expérimentale)"],horizontal=True)
+uploaded=st.file_uploader("Importer un PDF de bulletins du même dossier et du même mois",type="pdf")
+if uploaded is None:st.info("Import de bulletins à texte sélectionnable, sans OCR.");st.stop()
 if uploaded.size>15*1024*1024:st.error("PDF trop volumineux");st.stop()
 path=None
 try:
     with tempfile.NamedTemporaryFile(suffix=".pdf",delete=False) as t:
         path=Path(t.name);t.write(uploaded.getvalue())
-    people,errors=parse(path)
+    if software.startswith("Silae"):
+        from silae import parse as parse_silae
+        people,errors=parse_silae(path)
+    else:
+        people,errors=parse(path)
 except Exception:
-    st.error("Lecture impossible : vérifier le format Quadra.");st.stop()
+    st.error("Lecture impossible : vérifier le format sélectionné.");st.stop()
 finally:
     if path and path.exists():path.unlink()
 if errors or not people or len(set(x[0] for x in people))!=1 or len(set(x[1] for x in people))!=1:
     st.error("Dossier ou période incohérents, ou lecture incomplète.");st.write(errors);st.stop()
+if software.startswith("Silae"):
+    st.warning("Silae V1 : ventilation expérimentale. Les rubriques regroupées et le solde de taxe apprentissage ne sont pas toujours identifiables. Ne pas utiliser pour régler les organismes.")
 CATEGORIES=["URSSAF","RETRAITE","PREVOYANCE","MUTUELLE","AUTRES"]
 LABELS={"URSSAF":"URSSAF","RETRAITE":"Retraite","PREVOYANCE":"Prévoyance","MUTUELLE":"Mutuelle","AUTRES":"Autres"}
 def annual_ta(person):
@@ -702,7 +709,7 @@ else:
     st.dataframe(company_rows,hide_index=True,use_container_width=True)
     st.caption("Part des cotisations = total de l’organisme / total social de la société, hors PAS. Ne pas confondre avec un taux sur salaire brut.")
     if estimated_collector:
-        st.caption("Ventilation indicative : la réduction Q802 est estimée par salarié, avec des écarts possibles de 0,01 € par rapport au détail interne Quadra.")
+        st.caption("Ventilation indicative : la réduction est estimée par salarié ; les écarts peuvent dépasser les arrondis en présence de rubriques regroupées.")
     st.success("Contrôle patronal : "+euro(total_patronal_classes)+" calculés / "+
                euro(total_patronal)+" sur les bulletins. Écart : "+euro(total_patronal_classes-total_patronal)+".")
 
@@ -718,7 +725,7 @@ for p in people.values():
         share_col.metric("Part du coût total de l’entreprise",pct(p["cout"],cout_global) if p["cout"] is not None else "Non déterminé")
         if p["estimated_split"] is not None:
             x=p["estimated_split"]
-            st.info("Réduction générale Q802 estimée : URSSAF "+euro(x["urssaf"])+
+            st.info("Réduction générale estimée : URSSAF "+euro(x["urssaf"])+
                     " · AGIRC-ARRCO "+euro(x["retraite"])+
                     " · Total "+euro(x["total"])+
                     " (ventilation indicative, arrondie au centime).")
