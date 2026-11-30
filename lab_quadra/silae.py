@@ -69,7 +69,7 @@ def parse_text(txt):
             pat=[a for a in nums if a.start()>=pat_edge]
             # Patronal bases and rates may start before the heading; last value is the amount.
             if not sal and not pat:continue
-            item=dict(code="SILAE",label=label,sal=cents(sal[-1].group()) if sal else 0,pat=cents(pat[-1].group()) if pat else 0,page=n)
+            item=dict(code="SILAE",label=label,rate=str(dec(nums[-2].group())) if len(nums)>=3 and pat else None,sal=cents(sal[-1].group()) if sal else 0,pat=cents(pat[-1].group()) if pat else 0,page=n)
             g=group(label,section)
             if g:item["group"]=g;q["lines"].append(item)
             else:q["unknown"].append(item)
@@ -81,7 +81,7 @@ def parse_text(txt):
         transport="transports routiers" in norm(p)
         fastfood="restauration rapide" in norm(p)
         for x in list(q["unknown"]):
-            if "cot. statutaires" in norm(x["label"]) and (transport or fastfood):
+            if "cot. statutaires" in norm(x["label"]) and ((transport and x["rate"]=="0.5250") or (fastfood and x["rate"]=="0.0500")):
                 # Exact total preserved; split conventional bundle using
                 # observed gross and the reference convention rates.
                 gross=q["brut"]
@@ -95,6 +95,23 @@ def parse_text(txt):
                 q["unknown"].remove(x)
                 q["lines"].append(dict(x,group="PREVOYANCE",pat=x["pat"]-other))
                 q["lines"].append(dict(x,group="AUTRES",sal=0,pat=other))
+        # Estimate only the portion for which the observed pension rate
+        # and a single reduction line support a transparent approximation.
+        mixed=groups.get("REDUCTION_MIXTE")
+        rates={Decimal(x["rate"]) for x in q["lines"] if norm(x["label"]).startswith("complementaire tranche 1") and x["rate"] is not None}
+        if mixed and mixed[0]==0 and len(rates)==1 and "2026" in q["period"]:
+            rate=next(iter(rates))
+            if Decimal("0")<rate<=Decimal("6.01"):
+                red=mixed[1]
+                # Hours deduction is unknown without detail; leave its
+                # effect within the clearly labelled estimate.
+                ret=int((Decimal(red)*rate/(Decimal("33.8")+rate)).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
+                groups["RETRAITE"][1]+=ret
+                groups["URSSAF"][1]+=red-ret
+                del groups["REDUCTION_MIXTE"]
+                q["estimated_split"]={"total":-red,"urssaf":-(red-ret),"retraite":-ret}
+                q["split_method"]="Silae 2026 : taux T1 imprimé, FNAL présumé ; exonérations regroupées"
+                q["observed_t1_rate"]=str(rate)
         q["groups"]=dict(groups)
         q["delta"]=None if q["pat"] is None else sum(a[1] for a in groups.values())-q["pat"]
         q["sal_delta"]=None if printed_sal is None else sum(a[0] for a in groups.values())-printed_sal
