@@ -471,7 +471,8 @@ def parse(path):
         q["groups"]=dict(groups)
         q["delta"]=None if q["pat"] is None else sum(x[1] for x in groups.values())-q["pat"]
     return found,errors
-software=st.radio("Logiciel de paie",["Quadra","Silae (V1 expérimentale)"],horizontal=True)
+with st.expander("Options de lecture (facultatif)"):
+    software=st.radio("Logiciel de paie",["Automatique","Quadra","Silae (V1.1 expérimentale)"],horizontal=True)
 uploaded=st.file_uploader("Importer un PDF de bulletins du même dossier et du même mois",type="pdf")
 if uploaded is None:st.info("Import de bulletins à texte sélectionnable, sans OCR.");st.stop()
 if uploaded.size>15*1024*1024:st.error("PDF trop volumineux");st.stop()
@@ -479,6 +480,17 @@ path=None
 try:
     with tempfile.NamedTemporaryFile(suffix=".pdf",delete=False) as t:
         path=Path(t.name);t.write(uploaded.getvalue())
+    if software=="Automatique":
+        raw=subprocess.check_output(["pdftotext","-layout",str(path),"-"],timeout=30).decode("utf8")
+        detected=set()
+        for page in raw.split("\f"):
+            if "##BULANX##" in page or "ANNEXE AU BULLETIN DE SALAIRE" in page:continue
+            if "##BULLETIN##" in page or ("A déduire" in page and "Charges patronales" in page and "BULLETIN DE SALAIRE" in page):detected.add("Silae")
+            if "Montant salarial" in page and "Mt patronal" in page:detected.add("Quadra")
+        if len(detected)!=1:
+            st.error("Format non reconnu ou plusieurs formats détectés. Vérifiez le PDF ou utilisez les options de lecture.");st.stop()
+        software=detected.pop()
+    st.caption("Format utilisé : "+software)
     if software.startswith("Silae"):
         from silae import parse as parse_silae
         people,errors=parse_silae(path)
@@ -491,7 +503,7 @@ finally:
 if errors or not people or len(set(x[0] for x in people))!=1 or len(set(x[1] for x in people))!=1:
     st.error("Dossier ou période incohérents, ou lecture incomplète.");st.write(errors);st.stop()
 if software.startswith("Silae"):
-    st.warning("Silae V1 : ventilation expérimentale. Les rubriques regroupées et le solde de taxe apprentissage ne sont pas toujours identifiables. Ne pas utiliser pour régler les organismes.")
+    st.warning("Silae V1.1 : ventilation expérimentale. Les rubriques regroupées et le solde de taxe apprentissage ne sont pas toujours identifiables. Ne pas utiliser pour régler les organismes.")
 CATEGORIES=["URSSAF","RETRAITE","PREVOYANCE","MUTUELLE","AUTRES"]
 LABELS={"URSSAF":"URSSAF","RETRAITE":"Retraite","PREVOYANCE":"Prévoyance","MUTUELLE":"Mutuelle","AUTRES":"Autres"}
 def annual_ta(person):
