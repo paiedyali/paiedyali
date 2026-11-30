@@ -1,0 +1,91 @@
+"""Silae V1: printed payroll only; uncertain allocations remain explicit."""
+import re
+import subprocess
+import unicodedata
+from decimal import Decimal, ROUND_HALF_UP
+from collections import defaultdict
+
+NUM = re.compile(r"(?<![\w.])(?:-\s*)?\d+(?: \d{3})*\.\d{2,4}(?!\d)")
+def norm(s):
+    return "".join(c for c in unicodedata.normalize("NFKD",s.lower()) if not unicodedata.combining(c))
+def dec(s):
+    return Decimal(s.replace(" ",""))
+def cents(s):
+    return int((dec(s)*100).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
+def amounts(s):
+    return list(NUM.finditer(s))
+def group(label,section):
+    v=norm(label)
+    if "exonerations de cotisations employeur" in v:return "REDUCTION_MIXTE"
+    if "exoneration sociale" in v:return "URSSAF"
+    if "incap" in v and "deces" in v:return "PREVOYANCE"
+    if "complementaire" in v and "sante" in v:return "MUTUELLE"
+    if "securite sociale" in v or v.startswith(("accidents du travail","famille","assurance chomage","csg","crds")):return "URSSAF"
+    if v.startswith(("complementaire tranche","apec","ceg","cet")) or (section=="retraite" and "complementaire" in v):return "RETRAITE"
+    return None
+
+def parse(path):
+    txt=subprocess.check_output(["pdftotext","-layout",str(path),"-"],timeout=30).decode("utf8")
+    return parse_text(txt)
+
+def parse_text(txt):
+    found={};errors=[]
+    for n,p in enumerate(txt.split("\f"),1):
+        if not p.strip():continue
+        if "##BULANX##" in p or "ANNEXE AU BULLETIN DE SALAIRE" in p:continue
+        if "BULLETIN DE SALAIRE" not in p:
+            errors.append("Page non identifiée "+str(n));continue
+        s=re.search(r"Siret\s*:\s*(\d{14})",p)
+        d=re.search(r"P[ée]riode\s*:\s*([^\n]+)",p)
+        m=re.search(r"Matricule\s*:\s*(\w+)",p)
+        h=next((x for x in p.splitlines() if "A déduire" in x and "Charges patronales" in x),None)
+        if not all((s,d,m,h)):
+            errors.append("En-tête incomplet page "+str(n));continue
+        key=(s[1],d[1].strip(),m[1])
+        q=dict(period=key[1],mat=key[2],nom=None,company=None,pages=[n],lines=[],unknown=[],brut=None,pat=None,net=None,pas=None,cout=None,q_layout=False,net_before_tax=None,net_source=None,estimated_split=None,collector_ambiguity=True)
+        meta=re.search(r"##BULLETIN##[^#]+##[^#]+##([^#]+)##([^#]+)##",p)
+        if meta:q["nom"]=meta[1]+" "+meta[2]
+        sal_edge=h.index("A déduire")-5
+        pat_edge=h.index("Charges patronales")-16
+        pay_edge=h.index("A payer")-5
+        active=False;section="";printed_sal=None
+        for line in p.splitlines():
+            v=norm(line.strip()); nums=amounts(line)
+            if v.startswith("salaire brut") and nums:
+                q["brut"]=cents(nums[-1].group());active=True;continue
+            if v.startswith("total des cotisations et contributions"):
+                if len(nums)==2:printed_sal=cents(nums[0].group());q["pat"]=cents(nums[1].group())
+                active=False;continue
+            if v.startswith("net a payer avant impot") and nums:q["net_before_tax"]=cents(nums[-1].group())
+            if v.startswith("net paye") and nums:q["net"]=cents(nums[0].group());q["net_source"]="bulletin"
+            if v.startswith("impot sur le revenu preleve a la source") and len(nums)>=3:q["pas"]=cents(nums[-1].group())
+            if v.startswith("mensuel") and len(nums)>=6:q["cout"]=cents(nums[-3].group())
+            if not active:continue
+            if not nums:
+                if v in ("sante","retraite"):section=v
+                continue
+            label=line[:nums[0].start()].strip()
+            sal=[a for a in nums if sal_edge<=a.start()<pay_edge]
+            pat=[a for a in nums if a.start()>=pat_edge]
+            # Patronal bases and rates may start before the heading; last value is the amount.
+            if not sal and not pat:continue
+            item=dict(code="SILAE",label=label,sal=cents(sal[-1].group()) if sal else 0,pat=cents(pat[-1].group()) if pat else 0,page=n)
+            g=group(label,section)
+            if g:item["group"]=g;q["lines"].append(item)
+            else:q["unknown"].append(item)
+        groups=defaultdict(lambda:[0,0])
+        for x in q["lines"]+q["unknown"]:
+            g=x.get("group","A_QUALIFIER")
+            groups[g][0]+=x["sal"];groups[g][1]+=x["pat"]
+        q["groups"]=dict(groups)
+        q["delta"]=None if q["pat"] is None else sum(a[1] for a in groups.values())-q["pat"]
+        q["sal_delta"]=None if printed_sal is None else sum(a[0] for a in groups.values())-printed_sal
+        if q["sal_delta"] is None or abs(q["sal_delta"])>1:errors.append("Total salarial non rapproché page "+str(n))
+        if q["net"]==q["net_before_tax"] and q["net"] is not None and q["pas"] is None:q["pas"]=0
+        if key in found:
+            old=found[key]
+            signature=lambda x: (x["brut"],x["pat"],x["net"],x["pas"],x["cout"],[(a["label"],a["sal"],a["pat"]) for a in x["lines"]+x["unknown"]])
+            if signature(old)!=signature(q):errors.append("Bulletins différents pour matricule "+key[2])
+            else:old["pages"].append(n)
+        else:found[key]=q
+    return found,errors
