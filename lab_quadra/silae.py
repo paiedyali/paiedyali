@@ -20,7 +20,7 @@ def group(label,section):
     if "exoneration sociale" in v:return "URSSAF"
     if "incap" in v and "deces" in v:return "PREVOYANCE"
     if "complementaire" in v and "sante" in v:return "MUTUELLE"
-    if "securite sociale" in v or v.startswith(("accidents du travail","famille","assurance chomage","csg","crds")):return "URSSAF"
+    if "securite sociale" in v or v.startswith(("accidents du travail","famille","assurance chomage","chomage","csg","crds")):return "URSSAF"
     if v.startswith(("complementaire tranche","apec","ceg","cet")) or (section=="retraite" and "complementaire" in v):return "RETRAITE"
     return None
 
@@ -70,7 +70,7 @@ def parse_text(txt):
             pat=[a for a in nums if a.start()>=pat_edge and len(a.group().split(".")[-1])==2]
             # Patronal bases and rates may start before the heading; last value is the amount.
             if not sal and not pat:continue
-            item=dict(code="SILAE",label=label,rate=str(dec(nums[-2].group())) if len(nums)>=3 and pat else None,sal=cents(sal[-1].group()) if sal else 0,pat=cents(pat[-1].group()) if pat else 0,page=n)
+            item=dict(code="SILAE",label=label,base=cents(nums[-3].group()) if len(nums)>=3 and pat else None,rate=str(dec(nums[-2].group())) if len(nums)>=3 and pat else None,sal=cents(sal[-1].group()) if sal else 0,pat=cents(pat[-1].group()) if pat else 0,page=n)
             g=group(label,section)
             if g:item["group"]=g;q["lines"].append(item)
             else:q["unknown"].append(item)
@@ -81,14 +81,25 @@ def parse_text(txt):
         # The convention and printed rates can resolve some grouped rows.
         transport="transports routiers" in norm(p)
         fastfood="restauration rapide" in norm(p)
+        btp=any(t in norm(p) for t in ("batiment","travaux publics"))
+        syntec="bureaux d etudes" in norm(p).replace("’"," ").replace("'"," ") or "syntec" in norm(p)
         for x in list(q["unknown"]):
-            if norm(x["label"]).startswith("autres contributions dues") and x["rate"] in {"1.6460","2.6460"} and x["sal"]==0 and q["brut"] is not None and q["brut"]>0:
-                ta=int((Decimal(q["brut"])*Decimal("0.0009")).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
-                if 0<=ta<=x["pat"]:
+            standard=x["rate"] in {"1.6460","2.6460","1.6300"}
+            syntec_bundle=syntec and x["rate"] in {"1.6960","1.5960","1.6800","0.1000"}
+            btp_bundle=btp and x["rate"] in {"1.1860","1.3300","2.3300","2.5000"}
+            if norm(x["label"]).startswith("autres contributions dues") and (standard or syntec_bundle or btp_bundle) and x["sal"]==0 and x["base"] is not None and x["base"]>0:
+                ta=0 if x["rate"] in {"0.1000","1.1860"} else int((Decimal(x["base"])*Decimal("0.0009")).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
+                other=0
+                if syntec_bundle and x["rate"]!="0.1000":other=int((Decimal(x["base"])*Decimal("0.0005")).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
+                if btp_bundle and x["rate"]=="1.1860":other=int((Decimal(x["base"])*Decimal("0.0107")).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
+                if btp_bundle and x["rate"]=="2.5000":other=int((Decimal(x["base"])*Decimal("0.0117")).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
+                if 0<=ta+other<=x["pat"]:
                     groups["A_QUALIFIER"][1]-=x["pat"]
-                    groups["URSSAF"][1]+=x["pat"]
+                    groups["URSSAF"][1]+=x["pat"]-other
+                    groups["AUTRES"][1]+=other
                     q["unknown"].remove(x)
-                    q["lines"].append(dict(x,group="URSSAF",pat=x["pat"]-ta))
+                    q["lines"].append(dict(x,group="URSSAF",pat=x["pat"]-ta-other))
+                    if other:q["lines"].append(dict(x,group="AUTRES",pat=other))
                     q["lines"].append(dict(x,group="URSSAF",label="Solde taxe apprentissage (estimé)",pat=ta))
                     continue
             if "cot. statutaires" in norm(x["label"]) and ((transport and x["rate"]=="0.5250") or (fastfood and x["rate"]=="0.0500")):
@@ -113,9 +124,19 @@ def parse_text(txt):
             rate=next(iter(rates))
             if Decimal("0")<rate<=Decimal("6.01"):
                 red=mixed[1]
-                # Hours deduction is unknown without detail; leave its
-                # effect within the clearly labelled estimate.
-                ret=int((Decimal(red)*rate/(Decimal("33.8")+rate)).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
+                # Hours printed on earning rows, never annual footer.
+                hs=Decimal("0")
+                for row in p.splitlines():
+                    v=norm(row.strip())
+                    if v.startswith(("heures mensuelles majorees","heures supplementaires","absence pour entree/sortie, heures majorees")):
+                        vals=amounts(row)
+                        if vals:hs+=dec(vals[0].group())
+                # 1.50 is an explicit small-employer assumption, not a certified payment.
+                deduction=int((max(hs,Decimal("0"))*150).quantize(Decimal("1"),rounding=ROUND_HALF_UP)) if red<0 else 0
+                deduction=min(deduction,max(0,-red))
+                ret=int((Decimal(red+deduction)*rate/(Decimal("33.8")+rate)).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
+                if btp and ret<0:
+                    ret=max(ret,-sum(x["pat"] for x in q["lines"] if norm(x["label"]).startswith("complementaire tranche 1")))
                 groups["RETRAITE"][1]+=ret
                 groups["URSSAF"][1]+=red-ret
                 del groups["REDUCTION_MIXTE"]
