@@ -818,8 +818,8 @@ if pdf_allowed:
         })
     try:
         pdf_bytes=make_report(next(iter(people))[0],next(iter(people))[1],
-                              pdf_employees,estimated=estimated_collector or collector_uncertain,
-                              provisional=has_unknown or collector_uncertain or ambiguous_collector,
+                              pdf_employees,estimated=estimated_collector or collector_uncertain or software.startswith("Silae"),
+                              provisional=has_unknown or collector_uncertain or ambiguous_collector or software.startswith("Silae"),
                               company_name=next(iter(people.values())).get("company"))
         st.download_button("Télécharger le rapport PDF",data=pdf_bytes,
                            file_name="paiedyali_rapport_entreprise.pdf",
@@ -865,7 +865,7 @@ else:
 
 if solde_ta:
     st.caption("Solde TA : "+euro(solde_ta)+" comptabilisés ce mois, paiement annuel en mai N+1. Inclus dans le total des charges.")
-st.caption("URSSAF affichée inclut chômage et AGS. Le tableau des charges reste nécessaire pour valider les rattachements expérimentaux, notamment PRO BTP.")
+st.caption("URSSAF inclut chômage et AGS. Les rattachements expérimentaux ne constituent pas un état de règlement officiel.")
 
 
 # Alerte de couverture retraite, sans inventer de cotisations.
