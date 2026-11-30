@@ -84,15 +84,15 @@ def parse_text(txt):
         btp=any(t in norm(p) for t in ("batiment","travaux publics"))
         syntec="bureaux d etudes" in norm(p).replace("’"," ").replace("'"," ") or "syntec" in norm(p)
         for x in list(q["unknown"]):
-            standard=x["rate"] in {"1.6460","2.6460","1.6300"}
+            standard=x["rate"] in {"1.6460","2.6460"} or (x["rate"]=="1.6300" and not any("chomage" in norm(a["label"]) for a in q["lines"]))
             syntec_bundle=syntec and x["rate"] in {"1.6960","1.5960","1.6800","0.1000"}
             btp_bundle=btp and x["rate"] in {"1.1860","1.3300","2.3300","2.5000"}
             if norm(x["label"]).startswith("autres contributions dues") and (standard or syntec_bundle or btp_bundle) and x["sal"]==0 and x["base"] is not None and x["base"]>0:
                 ta=0 if x["rate"] in {"0.1000","1.1860"} else int((Decimal(x["base"])*Decimal("0.0009")).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
                 other=0
                 if syntec_bundle and x["rate"]!="0.1000":other=int((Decimal(x["base"])*Decimal("0.0005")).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
-                if btp_bundle and x["rate"]=="1.1860":other=int((Decimal(x["base"])*Decimal("0.0107")).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
-                if btp_bundle and x["rate"]=="2.5000":other=int((Decimal(x["base"])*Decimal("0.0117")).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
+                if btp_bundle and x["rate"]=="1.1860":other=int((Decimal(x["base"])*Decimal("0.0087")).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
+                if btp_bundle and x["rate"]=="2.5000":other=int((Decimal(x["base"])*Decimal("0.0087")).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
                 if 0<=ta+other<=x["pat"]:
                     groups["A_QUALIFIER"][1]-=x["pat"]
                     groups["URSSAF"][1]+=x["pat"]-other
@@ -122,6 +122,8 @@ def parse_text(txt):
         rates={Decimal(x["rate"]) for x in q["lines"] if norm(x["label"]).startswith("complementaire tranche 1") and x["rate"] is not None}
         if mixed and mixed[0]==0 and len(rates)==1 and "2026" in q["period"]:
             rate=next(iter(rates))
+            if rate==Decimal("6.22") and any(norm(x["label"]).startswith("complementaire tranche 2") for x in q["lines"]):
+                rate=Decimal("6.01")
             if Decimal("0")<rate<=Decimal("6.01"):
                 red=mixed[1]
                 # Hours printed on earning rows, never annual footer.
@@ -141,7 +143,7 @@ def parse_text(txt):
                 groups["URSSAF"][1]+=red-ret
                 del groups["REDUCTION_MIXTE"]
                 q["estimated_split"]={"total":-red,"urssaf":-(red-ret),"retraite":-ret}
-                q["split_method"]="Silae 2026 : taux T1 imprimé, FNAL présumé ; exonérations regroupées"
+                q["split_method"]="Silae 2026 : taux T1 imprimé, FNAL présumé ; déduction HS estimée à 1,50 EUR/h si heures visibles"
                 q["observed_t1_rate"]=str(rate)
         q["groups"]=dict(groups)
         q["delta"]=None if q["pat"] is None else sum(a[1] for a in groups.values())-q["pat"]
