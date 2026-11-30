@@ -59,14 +59,15 @@ def parse_text(txt):
             if v.startswith("net a payer avant impot") and nums:q["net_before_tax"]=cents(nums[-1].group())
             if v.startswith("net paye") and nums:q["net"]=cents(nums[0].group());q["net_source"]="bulletin"
             if v.startswith("impot sur le revenu preleve a la source") and len(nums)>=3:q["pas"]=cents(nums[-1].group())
-            if v.startswith("mensuel") and len(nums)>=6:q["cout"]=cents(nums[-3].group())
+            if v.startswith("mensuel") and len(nums)>=6:
+                q["cout"]=cents(nums[-3].group())
             if not active:continue
             if not nums:
                 if v in ("sante","retraite"):section=v
                 continue
             label=line[:nums[0].start()].strip()
-            sal=[a for a in nums if sal_edge<=a.start()<pay_edge]
-            pat=[a for a in nums if a.start()>=pat_edge]
+            sal=[a for a in nums if sal_edge<=a.start()<pay_edge and len(a.group().split(".")[-1])==2]
+            pat=[a for a in nums if a.start()>=pat_edge and len(a.group().split(".")[-1])==2]
             # Patronal bases and rates may start before the heading; last value is the amount.
             if not sal and not pat:continue
             item=dict(code="SILAE",label=label,rate=str(dec(nums[-2].group())) if len(nums)>=3 and pat else None,sal=cents(sal[-1].group()) if sal else 0,pat=cents(pat[-1].group()) if pat else 0,page=n)
@@ -81,6 +82,15 @@ def parse_text(txt):
         transport="transports routiers" in norm(p)
         fastfood="restauration rapide" in norm(p)
         for x in list(q["unknown"]):
+            if norm(x["label"]).startswith("autres contributions dues") and x["rate"] in {"1.6460","2.6460"} and x["sal"]==0 and q["brut"] is not None and q["brut"]>0:
+                ta=int((Decimal(q["brut"])*Decimal("0.0009")).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
+                if 0<=ta<=x["pat"]:
+                    groups["A_QUALIFIER"][1]-=x["pat"]
+                    groups["URSSAF"][1]+=x["pat"]
+                    q["unknown"].remove(x)
+                    q["lines"].append(dict(x,group="URSSAF",pat=x["pat"]-ta))
+                    q["lines"].append(dict(x,group="URSSAF",label="Solde taxe apprentissage (estimé)",pat=ta))
+                    continue
             if "cot. statutaires" in norm(x["label"]) and ((transport and x["rate"]=="0.5250") or (fastfood and x["rate"]=="0.0500")):
                 # Exact total preserved; split conventional bundle using
                 # observed gross and the reference convention rates.
