@@ -77,6 +77,24 @@ def parse_text(txt):
         for x in q["lines"]+q["unknown"]:
             g=x.get("group","A_QUALIFIER")
             groups[g][0]+=x["sal"];groups[g][1]+=x["pat"]
+        # The convention and printed rates can resolve some grouped rows.
+        transport="transports routiers" in norm(p)
+        fastfood="restauration rapide" in norm(p)
+        for x in list(q["unknown"]):
+            if "cot. statutaires" in norm(x["label"]) and (transport or fastfood):
+                # Exact total preserved; split conventional bundle using
+                # observed gross and the reference convention rates.
+                gross=q["brut"]
+                if gross is None or gross<=0:continue
+                rate=Decimal("0.005") if transport else Decimal("0.0001")
+                other=int((Decimal(gross)*rate).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
+                if other<0 or other>x["pat"]:continue
+                groups["A_QUALIFIER"][0]-=x["sal"];groups["A_QUALIFIER"][1]-=x["pat"]
+                groups["PREVOYANCE"][0]+=x["sal"];groups["PREVOYANCE"][1]+=x["pat"]-other
+                groups["AUTRES"][1]+=other
+                q["unknown"].remove(x)
+                q["lines"].append(dict(x,group="PREVOYANCE",pat=x["pat"]-other))
+                q["lines"].append(dict(x,group="AUTRES",sal=0,pat=other))
         q["groups"]=dict(groups)
         q["delta"]=None if q["pat"] is None else sum(a[1] for a in groups.values())-q["pat"]
         q["sal_delta"]=None if printed_sal is None else sum(a[0] for a in groups.values())-printed_sal
