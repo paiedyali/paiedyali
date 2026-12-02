@@ -83,13 +83,17 @@ def parse_text(txt):
         fastfood="restauration rapide" in norm(p)
         btp=any(t in norm(p) for t in ("batiment","travaux publics"))
         syntec="bureaux d etudes" in norm(p).replace("’"," ").replace("'"," ") or "syntec" in norm(p)
+        auto="automobile" in norm(p)
+        proprete="proprete et services associes" in norm(p)
         for x in list(q["unknown"]):
             standard=x["rate"] in {"1.6460","2.6460"} or (x["rate"]=="1.6300" and not any("chomage" in norm(a["label"]) for a in q["lines"]))
             syntec_bundle=syntec and x["rate"] in {"1.6960","1.5960","1.6800","0.1000"}
             btp_bundle=btp and x["rate"] in {"1.1860","1.3300","2.3300","2.5000"}
-            if norm(x["label"]).startswith("autres contributions dues") and (standard or syntec_bundle or btp_bundle) and x["sal"]==0 and x["base"] is not None and x["base"]>0:
+            auto_bundle=auto and x["rate"] in {"2.1460","3.1460"}
+            if norm(x["label"]).startswith("autres contributions dues") and (standard or syntec_bundle or btp_bundle or auto_bundle) and x["sal"]==0 and x["base"] is not None and x["base"]>0:
                 ta=0 if x["rate"] in {"0.1000","1.1860"} else int((Decimal(x["base"])*Decimal("0.0009")).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
                 other=0
+                if auto_bundle:other=int((Decimal(x["base"])*Decimal("0.005")).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
                 if syntec_bundle and x["rate"]!="0.1000":other=int((Decimal(x["base"])*Decimal("0.0005")).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
                 if btp_bundle and x["rate"]=="1.1860":other=int((Decimal(x["base"])*Decimal("0.0087")).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
                 if btp_bundle and x["rate"]=="2.5000":other=int((Decimal(x["base"])*Decimal("0.0087")).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
@@ -102,6 +106,12 @@ def parse_text(txt):
                     if other:q["lines"].append(dict(x,group="AUTRES",pat=other))
                     q["lines"].append(dict(x,group="URSSAF",label="Solde taxe apprentissage (estimé)",pat=ta))
                     continue
+            if "cot. statutaires" in norm(x["label"]) and ((auto and x["rate"] in {"0.0800","1.3300"}) or (proprete and x["rate"]=="0.1600")):
+                groups["A_QUALIFIER"][0]-=x["sal"];groups["A_QUALIFIER"][1]-=x["pat"]
+                groups["AUTRES"][0]+=x["sal"];groups["AUTRES"][1]+=x["pat"]
+                q["unknown"].remove(x)
+                q["lines"].append(dict(x,group="AUTRES"))
+                continue
             if "cot. statutaires" in norm(x["label"]) and ((transport and x["rate"]=="0.5250") or (fastfood and x["rate"]=="0.0500")):
                 # Exact total preserved; split conventional bundle using
                 # observed gross and the reference convention rates.
