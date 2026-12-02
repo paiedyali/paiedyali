@@ -1,0 +1,43 @@
+"""Schema for the self-service pilot. Apply only to the dedicated Entreprise database.
+No payroll documents or card details are stored here.
+"""
+CREATE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS entreprise_accounts (
+    id UUID PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE CHECK(email = lower(email)),
+    siret VARCHAR(14) NOT NULL UNIQUE CHECK(siret ~ '^[0-9]{14}$'),
+    company_name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    plan_max INTEGER NOT NULL CHECK(plan_max IN (10,25,50,100,250)),
+    verified_at TIMESTAMPTZ,
+    customer_id TEXT UNIQUE,
+    terms_version TEXT NOT NULL,
+    terms_accepted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS entreprise_email_tokens (
+    token_digest CHAR(64) PRIMARY KEY,
+    account_id UUID NOT NULL REFERENCES entreprise_accounts(id) ON DELETE CASCADE,
+    purpose TEXT NOT NULL CHECK(purpose IN ('verify','reset')),
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at TIMESTAMPTZ
+);
+CREATE TABLE IF NOT EXISTS entreprise_promo_slots (
+    siret VARCHAR(14) PRIMARY KEY,
+    checkout_id TEXT UNIQUE,
+    state TEXT NOT NULL CHECK(state IN ('reserved','redeemed')),
+    reserved_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS entreprise_stripe_events (
+    event_id TEXT PRIMARY KEY,
+    processed_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS entreprise_auth_limits (
+    bucket TEXT PRIMARY KEY,
+    attempts INTEGER NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL
+);
+"""
+def install_schema(connection):
+    with connection.transaction():
+        connection.execute(CREATE_SCHEMA)
