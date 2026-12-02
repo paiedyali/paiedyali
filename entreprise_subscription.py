@@ -7,6 +7,7 @@ import re
 import time
 import stripe
 import streamlit as st
+from entreprise_catalogue import PLANS, PORTAL_CONFIGURATION, render_offer
 
 def password_ok(password, encoded):
     try:
@@ -35,11 +36,12 @@ def require_subscription():
     except (ValueError, TypeError):
         accounts = {}
     if not secret.startswith("sk_test_") or not base.startswith("https://") or not accounts:
-        st.info("Espace Entreprises en préparation. Souscription indisponible.")
+        render_offer(st)
         st.stop()
     stripe.api_key = secret
     email = st.session_state.get("entreprise_login")
     if email not in accounts:
+        render_offer(st)
         with st.form("entreprise_login_form"):
             entered = st.text_input("Adresse e-mail").strip().lower()
             password = st.text_input("Mot de passe", type="password")
@@ -87,13 +89,18 @@ def require_subscription():
                     customer=customer, mode="subscription",
                     line_items=[{"price":price,"quantity":1}],
                     subscription_data={"metadata":{"siret":siret}},
+                    automatic_tax={"enabled":True},
+                    billing_address_collection="required",
+                    customer_update={"address":"auto","name":"auto"},
+                    tax_id_collection={"enabled":True},
+                    payment_method_types=["card"],
                     success_url=base+"/?espace=entreprise",
                     cancel_url=base+"/?espace=entreprise",
                     idempotency_key="entreprise-"+customer+"-"+price+"-"+str(int(time.time()//1800)))
                 st.link_button("Continuer vers Stripe", checkout.url)
             st.stop()
         if st.button("Gérer mon abonnement"):
-            portal = stripe.billing_portal.Session.create(customer=customer,return_url=base+"/?espace=entreprise")
+            portal = stripe.billing_portal.Session.create(customer=customer,configuration=PORTAL_CONFIGURATION,return_url=base+"/?espace=entreprise")
             st.link_button("Ouvrir le portail Stripe", portal.url)
         return siret, limit
     except stripe.StripeError:
