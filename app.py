@@ -25,6 +25,12 @@ from reportlab.pdfgen import canvas
 # UI
 # ------------------------------------------------------------
 st.set_page_config(page_title="Comprendre ma fiche de paie | Paiedyali", layout="wide")
+# Pilot route isolated from existing employee payment and session state.
+if st.query_params.get("espace")=="entreprise":
+    import runpy
+    runpy.run_path(os.path.join(os.path.dirname(__file__),"entreprise.py"))
+    st.stop()
+
 st.title("🧾 Votre fiche de paie, enfin compréhensible")
 st.write("Importez votre bulletin PDF : découvrez gratuitement s’il est lisible et les premiers montants repérés. Vous choisissez ensuite si vous souhaitez la synthèse complète en PDF.")
 st.caption("Aperçu gratuit sans carte bancaire • Rapport complet : 7,50 € par bulletin • Sans abonnement")
