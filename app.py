@@ -43,10 +43,10 @@ st.info(
     icon="🔒",
 )
 
-with st.sidebar.expander("Réglages techniques (facultatif)", expanded=False):
-    DEBUG = st.checkbox("Afficher les détails techniques", value=False)
-    OCR_FORCE = st.checkbox("Forcer l’OCR (si PDF image)", value=False)
-    DPI = st.slider("Qualité OCR (DPI)", 150, 350, 250, 50)
+# Internal defaults: no technical controls in the customer interface.
+DEBUG = False
+OCR_FORCE = False
+DPI = 250
 
 # ------------------------------------------------------------
 # Paiement (Stripe) — mode SaaS 7,50 €
