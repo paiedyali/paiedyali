@@ -6,12 +6,8 @@ import streamlit as st
 from reduction_2026 import observed_t1_rate, estimate_standard_split
 st.title("PaieDyali Entreprise")
 st.caption("Pilote Quadra — accès réservé. Analyse des bulletins PDF originaux, sans saisie manuelle.")
-secret=os.getenv("PAIEDYALI_ENTREPRISE_PILOT_PASSWORD","")
-if not secret:st.info("Espace Entreprises en préparation.");st.stop()
-pw=st.text_input("Code d'accès pilote",type="password")
-if not pw or not hmac.compare_digest(pw,secret):
-    if pw:st.error("Accès refusé")
-    st.stop()
+from entreprise_subscription import require_subscription
+subscribed_siret, max_employees = require_subscription()
 st.info("Importez les bulletins d'un même établissement et d'un même mois. Le rapport couvre uniquement les bulletins importés. Les montants par organisme sont indicatifs et ne constituent pas un état de règlement.")
 MONEY=re.compile(r"-?\d+\.\d{2,4}")
 # Codes de rubrique variables selon le dossier : E, EQ, EW, E_, SW.
@@ -488,6 +484,10 @@ finally:
     if path and path.exists():path.unlink()
 if errors or not people or len(set(x[0] for x in people))!=1 or len(set(x[1] for x in people))!=1:
     st.error("Dossier ou période incohérents, ou lecture incomplète.");st.stop()
+if next(iter(people))[0] != subscribed_siret:
+    st.error("Le SIRET du dossier ne correspond pas à votre abonnement.");st.stop()
+if len({key[2] for key in people}) > max_employees:
+    st.error("L'effectif importé dépasse la tranche de votre abonnement. Contactez le support.");st.stop()
 st.caption(f"Périmètre : {len(people)} salarié(s) identifié(s) dans les bulletins importés.")
 CATEGORIES=["URSSAF","RETRAITE","PREVOYANCE","MUTUELLE","AUTRES"]
 LABELS={"URSSAF":"URSSAF","RETRAITE":"Retraite","PREVOYANCE":"Prévoyance","MUTUELLE":"Mutuelle","AUTRES":"Autres"}
