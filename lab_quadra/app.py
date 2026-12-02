@@ -474,19 +474,46 @@ def parse(path):
 with st.expander("Options de lecture (facultatif)"):
     software=st.radio("Logiciel de paie",["Automatique","Quadra","Silae (V1.1 expérimentale)"],horizontal=True)
 uploaded=st.file_uploader("Importer un PDF de bulletins du même dossier et du même mois",type="pdf")
-if uploaded is None:st.info("Import de bulletins à texte sélectionnable, sans OCR.");st.stop()
+if uploaded is None:st.info("Import de bulletins PDF. Lecture de secours expérimentale si le texte est inexploitable.");st.stop()
 if uploaded.size>15*1024*1024:st.error("PDF trop volumineux");st.stop()
 path=None
 try:
     with tempfile.NamedTemporaryFile(suffix=".pdf",delete=False) as t:
         path=Path(t.name);t.write(uploaded.getvalue())
+    ocr_used=False
     if software=="Automatique":
         raw=subprocess.check_output(["pdftotext","-layout",str(path),"-"],timeout=30).decode("utf8")
-        detected=set()
-        for page in raw.split("\f"):
-            if "##BULANX##" in page or "ANNEXE AU BULLETIN DE SALAIRE" in page:continue
-            if "##BULLETIN##" in page or ("A déduire" in page and "Charges patronales" in page and "BULLETIN DE SALAIRE" in page):detected.add("Silae")
-            if "Montant salarial" in page and "Mt patronal" in page:detected.add("Quadra")
+        def detect_formats(raw):
+            detected=set()
+            for page in raw.split("\f"):
+                if "##BULANX##" in page or "ANNEXE AU BULLETIN DE SALAIRE" in page:continue
+                if "##BULLETIN##" in page or ("A déduire" in page and "Charges patronales" in page and "BULLETIN DE SALAIRE" in page):detected.add("Silae")
+                if "Montant salarial" in page and "Mt patronal" in page:detected.add("Quadra")
+            return detected
+        detected=detect_formats(raw)
+        if not detected:
+            # Experimental fallback, local only; never send payroll to an external OCR API.
+            info=subprocess.check_output(["pdfinfo",str(path)],timeout=15).decode("utf8")
+            page_count=re.search(r"(?m)^Pages:\s+(\d+)",info)
+            if not page_count or not 1<=int(page_count[1])<=20:
+                st.error("Lecture OCR limitée à 20 pages par fichier.");st.stop()
+            with st.spinner("Lecture de secours OCR en cours..."):
+                with tempfile.TemporaryDirectory() as work:
+                    work=Path(work)
+                    parts=[]
+                    for page_number in range(1,int(page_count[1])+1):
+                        prefix=work/("page"+str(page_number))
+                        subprocess.run(["pdftoppm","-f",str(page_number),"-l",str(page_number),"-singlefile","-r","300","-png",str(path),str(prefix)],check=True,timeout=20,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                        subprocess.run(["tesseract",str(prefix)+".png",str(prefix),"-l","fra","--psm","6","pdf"],check=True,timeout=35,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                        parts.append(str(prefix)+".pdf")
+                    output=work/"ocr.pdf"
+                    subprocess.run(["pdfunite",*parts,str(output)],check=True,timeout=30,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                    raw=subprocess.check_output(["pdftotext","-layout",str(output),"-"],timeout=30).decode("utf8")
+                    detected=detect_formats(raw)
+                    if detected!={"Silae"}:
+                        st.error("OCR expérimental : format Silae non confirmé. Demandez un PDF original.");st.stop()
+                    path.write_bytes(output.read_bytes())
+                    ocr_used=True
         if len(detected)!=1:
             st.error("Format non reconnu ou plusieurs formats détectés. Vérifiez le PDF ou utilisez les options de lecture.");st.stop()
         software=detected.pop()
@@ -502,6 +529,12 @@ finally:
     if path and path.exists():path.unlink()
 if errors or not people or len(set(x[0] for x in people))!=1 or len(set(x[1] for x in people))!=1:
     st.error("Dossier ou période incohérents, ou lecture incomplète.");st.write(errors);st.stop()
+if ocr_used:
+    st.warning("Lecture OCR expérimentale : vérifiez les montants et identités sur les bulletins originaux.")
+    if any(q.get("delta")!=0 or q.get("sal_delta")!=0 or any(q.get(k) is None for k in ("brut","pat","net","pas","cout")) for q in people.values()):
+        st.error("OCR : contrôle financier incomplet. Aucun rapport généré. Demandez le PDF original.");st.stop()
+    st.info("OCR en phase de test : export désactivé jusqu'à validation de la fiabilité sur les dossiers de référence.")
+    st.stop()
 if software.startswith("Silae"):
     st.warning("Silae V1.1 : ventilation expérimentale. Les rubriques regroupées et le solde de taxe apprentissage ne sont pas toujours identifiables. Ne pas utiliser pour régler les organismes.")
 CATEGORIES=["URSSAF","RETRAITE","PREVOYANCE","MUTUELLE","AUTRES"]
