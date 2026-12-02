@@ -106,7 +106,7 @@ def parse_text(txt):
                     if other:q["lines"].append(dict(x,group="AUTRES",pat=other))
                     q["lines"].append(dict(x,group="URSSAF",label="Solde taxe apprentissage (estimé)",pat=ta))
                     continue
-            if "cot. statutaires" in norm(x["label"]) and ((auto and (x["rate"] in {"0.0800","1.3300"} or (x["rate"] is None and x["sal"]==100 and x["pat"]==100))) or (proprete and x["rate"]=="0.1600") or (syntec and x["rate"]=="0.0200" and x["sal"]==0) or (btp and x["rate"] in {"20.2000","0.1100","0.4000"} and x["sal"]==0)):
+            if "cot. statutaires" in norm(x["label"]) and ((auto and (x["rate"] in {"0.0800","1.3300"} or (x["rate"] is None and x["sal"]==100 and x["pat"]==100))) or (proprete and x["rate"]=="0.1600") or (syntec and x["rate"]=="0.0200" and x["sal"]==0) or (btp and (x["rate"] in {"20.2000","0.1100","0.4000"} or (x["rate"]=="20.6000" and "batiment (etam)" in norm(p))) and x["sal"]==0)):
                 groups["A_QUALIFIER"][0]-=x["sal"];groups["A_QUALIFIER"][1]-=x["pat"]
                 groups["AUTRES"][0]+=x["sal"];groups["AUTRES"][1]+=x["pat"]
                 q["unknown"].remove(x)
