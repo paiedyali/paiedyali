@@ -12,8 +12,8 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py entreprise.py report_pdf.py reduction_2026.py ./
-RUN python -m compileall -q app.py entreprise.py report_pdf.py reduction_2026.py
+COPY app.py entreprise.py report_pdf.py reduction_2026.py test_regression_semantics.py test_reduction_2026.py ./
+RUN python -m compileall -q app.py entreprise.py report_pdf.py reduction_2026.py && python -m unittest test_regression_semantics test_reduction_2026
 EXPOSE 10000
 
 CMD ["bash", "-lc", "python -m streamlit run app.py --server.address=0.0.0.0 --server.port=$PORT --server.headless=true --server.fileWatcherType=none --browser.gatherUsageStats=false"]
