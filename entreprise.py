@@ -815,8 +815,8 @@ if pdf_allowed:
         })
     try:
         pdf_bytes=make_report(next(iter(people))[0],next(iter(people))[1],
-                              pdf_employees,estimated=estimated_collector or collector_uncertain or software.startswith("Silae"),
-                              provisional=has_unknown or collector_uncertain or ambiguous_collector or software.startswith("Silae"),
+                              pdf_employees,estimated=estimated_collector or collector_uncertain,
+                              provisional=has_unknown or collector_uncertain or ambiguous_collector,
                               company_name=next(iter(people.values())).get("company"))
         st.download_button("Télécharger le rapport PDF",data=pdf_bytes,
                            file_name="paiedyali_rapport_entreprise.pdf",
