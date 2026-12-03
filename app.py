@@ -91,8 +91,7 @@ def is_payment_ok() -> tuple[bool, str]:
         return False, "missing_STRIPE_SECRET_KEY"
     try:
         import stripe  # lazy import
-        stripe.api_key = secret_key
-        s = stripe.checkout.Session.retrieve(session_id)
+        s = stripe.checkout.Session.retrieve(session_id, api_key=secret_key)
         paid = (getattr(s, "payment_status", None) == "paid") and (getattr(s, "status", None) in ("complete", "paid", None))
         return bool(paid), "paid" if paid else "not_paid"
     except Exception as e:
