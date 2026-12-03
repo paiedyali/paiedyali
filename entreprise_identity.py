@@ -1,0 +1,182 @@
+"""Self-service identity for the isolated test environment."""
+import hashlib
+import os
+import re
+import secrets
+import smtplib
+import ssl
+import uuid
+from email.message import EmailMessage
+from urllib.parse import urlencode
+import psycopg
+from psycopg.rows import dict_row
+from entreprise_schema import install_schema
+from entreprise_catalogue import PLANS
+
+TERMS_VERSION = "pilote-2026-12"
+EMAIL_RE = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
+
+def connect():
+    return psycopg.connect(os.environ["ENTREPRISE_DATABASE_URL"], row_factory=dict_row, connect_timeout=5)
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+def password_hash(password):
+    if not 12 <= len(password) <= 128:
+        raise ValueError("Mot de passe : 12 à 128 caractères.")
+    salt = secrets.token_bytes(16)
+    return salt.hex()+":"+hashlib.scrypt(password.encode(),salt=salt,n=16384,r=8,p=1,dklen=32).hex()
+
+def valid_siret(s):
+    if not re.fullmatch(r"[0-9]{14}",s) or s == "0"*14:
+        return False
+    return sum(sum(map(int,str(int(x)*(2 if i%2==0 else 1)))) for i,x in enumerate(s))%10==0
+
+def rate_limit(c,bucket,maximum,seconds):
+    row=c.execute("""INSERT INTO entreprise_auth_limits(bucket,attempts,expires_at)
+        VALUES (%s,1,now()+%s*interval '1 second')
+        ON CONFLICT(bucket) DO UPDATE SET
+        attempts=CASE WHEN entreprise_auth_limits.expires_at<=now() THEN 1 ELSE entreprise_auth_limits.attempts+1 END,
+        expires_at=CASE WHEN entreprise_auth_limits.expires_at<=now() THEN excluded.expires_at ELSE entreprise_auth_limits.expires_at END
+        RETURNING attempts""",(digest(bucket),seconds)).fetchone()
+    return row["attempts"]<=maximum
+
+def issue_token(c,account_id,purpose):
+    token=secrets.token_urlsafe(32)
+    c.execute("UPDATE entreprise_email_tokens SET used_at=now() WHERE account_id=%s AND purpose=%s AND used_at IS NULL",(account_id,purpose))
+    c.execute("INSERT INTO entreprise_email_tokens(token_digest,account_id,purpose,expires_at) VALUES (%s,%s,%s,now()+interval '1 hour')",(digest(token),account_id,purpose))
+    return token
+
+def send_token(email,token,purpose,base):
+    subject="Confirmez votre adresse e-mail" if purpose=="verify" else "Réinitialisez votre mot de passe"
+    url=base+"/?"+urlencode({"espace":"entreprise",purpose:token})
+    msg=EmailMessage()
+    msg["From"]="PaieDyali <"+os.environ["SMTP_FROM"]+">"
+    msg["To"]=email
+    msg["Reply-To"]="contact@paiedyali.fr"
+    msg["Subject"]="PaieDyali — "+subject
+    msg.set_content("Bonjour,\n\n"+subject+" :\n"+url+"\n\nCe lien est valable une heure et utilisable une seule fois. Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.\n\nPaieDyali")
+    with smtplib.SMTP_SSL(os.environ["SMTP_HOST"],int(os.environ["SMTP_PORT"]),timeout=15,context=ssl.create_default_context()) as smtp:
+        smtp.login(os.environ["SMTP_USER"],os.environ["SMTP_PASSWORD"])
+        smtp.send_message(msg)
+
+def register(email,siret,company,password,maximum):
+    if not EMAIL_RE.fullmatch(email) or len(email)>254 or not valid_siret(siret) or not 2<=len(company)<=200 or maximum not in [p.maximum for p in PLANS]:
+        raise ValueError("Vérifiez les informations saisies.")
+    hashed=password_hash(password)
+    with connect() as c:
+        if not rate_limit(c,"registration",30,3600):
+            return None
+        row=c.execute("""INSERT INTO entreprise_accounts(id,email,siret,company_name,password_hash,plan_max,terms_version)
+            VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id""",
+            (uuid.uuid4(),email,siret,company,hashed,maximum,TERMS_VERSION)).fetchone()
+        if row:
+            return issue_token(c,row["id"],"verify")
+
+def resend(email,purpose):
+    with connect() as c:
+        if not rate_limit(c,"mail-global",30,3600) or not rate_limit(c,"mail:"+email,3,3600):
+            return None
+        row=c.execute("SELECT id,verified_at FROM entreprise_accounts WHERE email=%s FOR UPDATE",(email,)).fetchone()
+        if row and ((purpose=="verify" and not row["verified_at"]) or (purpose=="reset" and row["verified_at"])):
+            return issue_token(c,row["id"],purpose)
+
+def consume(token,purpose,new_password=None):
+    if len(token)>100:
+        return False
+    hashed=password_hash(new_password) if purpose=="reset" else None
+    with connect() as c:
+        row=c.execute("""UPDATE entreprise_email_tokens SET used_at=now()
+            WHERE token_digest=%s AND purpose=%s AND used_at IS NULL AND expires_at>now()
+            RETURNING account_id""",(digest(token),purpose)).fetchone()
+        if not row:
+            return False
+        if purpose=="verify":
+            c.execute("UPDATE entreprise_accounts SET verified_at=now() WHERE id=%s",(row["account_id"],))
+        else:
+            c.execute("UPDATE entreprise_accounts SET password_hash=%s WHERE id=%s",(hashed,row["account_id"]))
+        return True
+
+def login(email,password,password_ok):
+    if len(email)>254 or len(password)>128:
+        return None
+    with connect() as c:
+        if not rate_limit(c,"login-global",150,900) or not rate_limit(c,"login:"+email,8,900):
+            return None
+        account=c.execute("SELECT * FROM entreprise_accounts WHERE email=%s",(email,)).fetchone()
+        dummy="00"*16+":"+"00"*32
+        valid=password_ok(password,account["password_hash"] if account else dummy)
+        if valid and account and account["verified_at"]:
+            return account
+
+def identity_ui(st,base,password_ok):
+    for purpose in ("verify","reset"):
+        token=st.query_params.get(purpose)
+        if token:
+            new=None
+            if purpose=="reset":
+                new=st.text_input("Nouveau mot de passe",type="password")
+            if st.button("Confirmer" if purpose=="verify" else "Modifier le mot de passe"):
+                try:
+                    ok=consume(token,purpose,new)
+                except ValueError as exc:
+                    st.error(str(exc))
+                    st.stop()
+                del st.query_params[purpose]
+                st.session_state["identity_notice"]="Opération réussie. Connectez-vous." if ok else "Lien invalide ou expiré."
+                st.session_state.pop("entreprise_identity",None)
+                st.rerun()
+            st.stop()
+    notice=st.session_state.pop("identity_notice",None)
+    if notice: st.info(notice)
+    identity=st.session_state.get("entreprise_identity")
+    if identity:
+        with connect() as c:
+            row=c.execute("SELECT * FROM entreprise_accounts WHERE id=%s",(identity["id"],)).fetchone()
+        if row and row["verified_at"] and secrets.compare_digest(row["password_hash"],identity["hash"]):
+            return row
+        st.session_state.pop("entreprise_identity",None)
+    tab1,tab2,tab3=st.tabs(["Connexion","Créer un compte pilote","Lien de confirmation / mot de passe"])
+    with tab1:
+        with st.form("identity-login"):
+            email=st.text_input("E-mail").strip().lower()
+            pw=st.text_input("Mot de passe",type="password")
+            submitted=st.form_submit_button("Se connecter")
+        if submitted:
+            account=login(email,pw,password_ok)
+            if account:
+                st.session_state["entreprise_identity"]={"id":str(account["id"]),"hash":account["password_hash"]}
+                st.rerun()
+            st.error("Connexion impossible. Vérifiez vos identifiants et la validation de votre adresse.")
+    with tab2:
+        with st.form("identity-register"):
+            email=st.text_input("E-mail professionnel").strip().lower()
+            siret=st.text_input("SIRET").replace(" ","")
+            company=st.text_input("Raison sociale").strip()
+            plan=st.selectbox("Effectif",PLANS,format_func=lambda p:p.label+" salariés")
+            pw=st.text_input("Mot de passe (12 caractères minimum)",type="password")
+            accepted=st.checkbox("J'accepte de participer au test technique, sans paiement réel ni données de paie réelles.")
+            submitted=st.form_submit_button("Créer mon compte test")
+        if submitted:
+            if not accepted: st.error("Confirmez votre participation au pilote.")
+            else:
+                try:
+                    token=register(email,siret,company,pw,plan.maximum)
+                    if token: send_token(email,token,"verify",base)
+                    st.info("Si l'inscription est possible, un lien de confirmation vous sera envoyé.")
+                except ValueError as exc: st.error(str(exc))
+                except (OSError,smtplib.SMTPException): st.error("Envoi indisponible. Utilisez le renvoi du lien plus tard.")
+    with tab3:
+        with st.form("identity-resend"):
+            email=st.text_input("Adresse e-mail").strip().lower()
+            purpose=st.radio("Demande",["verify","reset"],format_func=lambda v:"Renvoyer le lien de confirmation" if v=="verify" else "Réinitialiser le mot de passe")
+            submitted=st.form_submit_button("Envoyer")
+        if submitted:
+            if EMAIL_RE.fullmatch(email) and len(email)<=254:
+                token=resend(email,purpose)
+                if token:
+                    try: send_token(email,token,purpose,base)
+                    except (OSError,smtplib.SMTPException): st.error("Envoi momentanément indisponible.")
+            st.info("Si le compte est éligible, un e-mail sera envoyé.")
+    st.stop()

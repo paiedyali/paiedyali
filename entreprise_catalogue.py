@@ -1,0 +1,40 @@
+"""Catalogue pilote: no secret keys or live Stripe IDs."""
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Plan:
+    label: str
+    maximum: int
+    normal: int
+    launch: int
+    price: str
+    coupon: str
+
+PLANS = (
+    Plan("1 à 10",10,25,19,"price_1UiGO7LgH9EKc9DHP1fZOGNR","sDCjaOoT"),
+    Plan("11 à 25",25,35,26,"price_1UiGW8LgH9EKc9DHxFh1HySq","paiedyali_launch_25"),
+    Plan("26 à 50",50,49,37,"price_1UiGa8LgH9EKc9DH9t8dl1tM","paiedyali_launch_50"),
+    Plan("51 à 100",100,79,59,"price_1UiGaALgH9EKc9DHOJXTrqpE","paiedyali_launch_100"),
+    Plan("101 à 250",250,119,89,"price_1UiGaCLgH9EKc9DHwdCv7eOx","paiedyali_launch_250"),
+)
+PROMO_LIMIT = 100
+PROMO_MONTHS = 6
+PORTAL_CONFIGURATION = "bpc_1UiGdZLgH9EKc9DH2iOeSuC8"
+
+def plan_for_count(count):
+    if type(count) is not int or count < 1:
+        raise ValueError("Effectif invalide")
+    return next((p for p in PLANS if count <= p.maximum), None)
+
+def render_offer(st):
+    st.subheader("Pilotez vos charges de personnel")
+    st.write("À partir des bulletins PDF originaux Quadra de votre établissement, obtenez une synthèse des coûts employeur et des cotisations par organisme, ainsi que le détail par salarié.")
+    st.markdown("**Une analyse sans ressaisie, avec des rapports PDF et des exports CSV.**")
+    st.caption("URSSAF · Retraite · Prévoyance · Mutuelle · Autres cotisations")
+    st.subheader("Un abonnement mensuel par SIRET")
+    st.table([{"Effectif": p.label+" salariés","Lancement HT/mois*": f"{p.launch} €","Tarif normal HT/mois": f"{p.normal} €"} for p in PLANS])
+    st.caption("* Offre réservée aux 100 premiers abonnements éligibles, toutes tranches confondues, pendant six mois, sous réserve de disponibilité. Tarif normal ensuite. TVA applicable en sus.")
+    st.write("Au-delà de 250 salariés : devis sur demande à contact@paiedyali.fr.")
+    st.write("Analyses illimitées dans la tranche souscrite, sans période d'essai. Résiliation à la fin de la période mensuelle payée.")
+    st.info("Version pilote : ouverture commerciale et inscription publique non disponibles à ce stade.")
+    st.caption("Les synthèses sont établies à partir des bulletins importés. Elles ne remplacent pas les états de règlement des organismes ni un audit juridique de la paie. Seuls les PDF Quadra originaux sont acceptés dans cette version.")

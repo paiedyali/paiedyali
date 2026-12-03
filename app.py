@@ -25,6 +25,12 @@ from reportlab.pdfgen import canvas
 # UI
 # ------------------------------------------------------------
 st.set_page_config(page_title="Comprendre ma fiche de paie | Paiedyali", layout="wide")
+# Pilot route isolated from existing employee payment and session state.
+if st.query_params.get("espace")=="entreprise":
+    import runpy
+    runpy.run_path(os.path.join(os.path.dirname(__file__),"entreprise.py"))
+    st.stop()
+
 st.title("🧾 Votre fiche de paie, enfin compréhensible")
 st.write("Importez votre bulletin PDF : découvrez gratuitement s’il est lisible et les premiers montants repérés. Vous choisissez ensuite si vous souhaitez la synthèse complète en PDF.")
 st.caption("Aperçu gratuit sans carte bancaire • Rapport complet : 7,50 € par bulletin • Sans abonnement")
@@ -37,10 +43,10 @@ st.info(
     icon="🔒",
 )
 
-with st.sidebar.expander("Réglages techniques (facultatif)", expanded=False):
-    DEBUG = st.checkbox("Afficher les détails techniques", value=False)
-    OCR_FORCE = st.checkbox("Forcer l’OCR (si PDF image)", value=False)
-    DPI = st.slider("Qualité OCR (DPI)", 150, 350, 250, 50)
+# Internal defaults: no technical controls in the customer interface.
+DEBUG = False
+OCR_FORCE = False
+DPI = 250
 
 # ------------------------------------------------------------
 # Paiement (Stripe) — mode SaaS 7,50 €
@@ -85,8 +91,7 @@ def is_payment_ok() -> tuple[bool, str]:
         return False, "missing_STRIPE_SECRET_KEY"
     try:
         import stripe  # lazy import
-        stripe.api_key = secret_key
-        s = stripe.checkout.Session.retrieve(session_id)
+        s = stripe.checkout.Session.retrieve(session_id, api_key=secret_key)
         paid = (getattr(s, "payment_status", None) == "paid") and (getattr(s, "status", None) in ("complete", "paid", None))
         return bool(paid), "paid" if paid else "not_paid"
     except Exception as e:
