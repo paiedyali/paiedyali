@@ -72,34 +72,57 @@ class Dashboard(Flowable):
                 if value:
                     angle=360*value/social
                     c.setFillColor(color)
-                    c.wedge(7,75,177,245,start,angle,stroke=0,fill=1)
+                    c.wedge(46,94,178,226,start,angle,stroke=0,fill=1)
                     start+=angle
             c.setFillColor(colors.white)
-            c.circle(92,160,51,stroke=0,fill=1)
+            c.circle(112,160,42,stroke=0,fill=1)
+            # Reserve a ring for every nonzero percentage, without leader lines.
+            # Cut at the largest angular gap, then separate nearby labels.
+            labels=[]
             start=90
-            for value,color in zip(values,palette):
+            ink=[NAVY,colors.HexColor("#376991"),colors.HexColor("#926813"),colors.HexColor("#64748B"),TEAL]
+            for value,color in zip(values,ink):
                 angle=360*value/social
-                if value/social>=0.08:
-                    middle=radians(start+angle/2)
-                    c.setFillColor(NAVY if color in (palette[1],palette[2],palette[3]) else colors.white)
-                    c.setFont("Helvetica-Bold",9)
-                    c.drawCentredString(92+68*cos(middle),157+68*sin(middle),f"{100*value/social:.1f}".replace(".",",")+" %")
+                if value:
+                    labels.append(((start+angle/2)%360,value,color))
                 start+=angle
+            labels.sort()
+            if len(labels)>1:
+                gaps=[(labels[(i+1)%len(labels)][0]-labels[i][0])%360 for i in range(len(labels))]
+                cut=(max(range(len(gaps)),key=gaps.__getitem__)+1)%len(labels)
+                labels=labels[cut:]+labels[:cut]
+            placed=[]
+            for angle,value,color in labels:
+                if placed:
+                    while angle<placed[-1][0]:
+                        angle+=360
+                placed.append((angle,value,color))
+            # 34 degrees ensures separation even on the short axis.
+            adjusted=[]
+            for angle,value,color in placed:
+                adjusted.append(max(angle,adjusted[-1]+34) if adjusted else angle)
+            if adjusted:
+                shift=sum(x-p[0] for x,p in zip(adjusted,placed))/len(adjusted)
+                for angle,(_,value,color) in zip(adjusted,placed):
+                    middle=radians(angle-shift)
+                    c.setFillColor(color)
+                    c.setFont("Helvetica-Bold",9)
+                    share=100*value/social
+                    share_text="<0,1 %" if share<0.05 else f"{share:.1f}".replace(".",",")+" %"
+                    c.drawCentredString(112+96*cos(middle),157+84*sin(middle),share_text)
             c.setFillColor(NAVY)
             c.setFont("Helvetica-Bold",12)
-            c.drawCentredString(92,162,fmt(social))
+            c.drawCentredString(112,162,fmt(social))
             c.setFont("Helvetica",9)
-            c.drawCentredString(92,147,"Cotisations")
+            c.drawCentredString(112,147,"Cotisations")
         else:
             label(12,176,"Graphique non applicable",10,GRAY)
             label(12,159,"Montants signés : voir le détail.",9,GRAY)
         for i,(name,value,color) in enumerate(zip(LABELS,values,palette)):
             y=222-i*29
             c.setFillColor(color)
-            c.roundRect(195,y-2,9,9,2,stroke=0,fill=1)
-            if valid_chart and 0<value/social<0.08:
-                name += " ("+f"{100*value/social:.1f}".replace(".",",")+" %)"
-            label(212,y,name,10)
+            c.roundRect(242,y-2,9,9,2,stroke=0,fill=1)
+            label(259,y,name,10)
             c.setFillColor(NAVY)
             c.setFont("Helvetica-Bold",10)
             c.drawRightString(w-2,y,fmt(value))
