@@ -10,7 +10,7 @@ from reportlab.lib.enums import TA_RIGHT, TA_CENTER
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import mm
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Table, TableStyle, Spacer, KeepTogether
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Table, TableStyle, Spacer, KeepTogether, PageBreak, Flowable
 
 NAVY = colors.HexColor("#15354A")
 TEAL = colors.HexColor("#117A75")
@@ -26,6 +26,74 @@ def fmt(amount):
 
 def percent(amount, base):
     return (f"{amount * 100 / base:.2f}".replace(".", ",") + " %") if base > 0 else "-"
+
+
+class Dashboard(Flowable):
+    """Vector dashboard; signed amounts never represented by a misleading pie."""
+    def __init__(self, cost, gross, net, social, pas, groups):
+        Flowable.__init__(self)
+        self.width=168*mm
+        self.height=177*mm
+        self.values=(cost,gross,net,social,pas)
+        self.groups=groups
+
+    def draw(self):
+        c=self.canv
+        w=self.width
+        cost,gross,net,social,pas=self.values
+        def label(x,y,value,size=10,color=NAVY,bold=False):
+            c.setFillColor(color)
+            c.setFont("Helvetica-Bold" if bold else "Helvetica",size)
+            c.drawString(x,y,value)
+        def card(x,y,width,height,caption,amount,dark=False):
+            c.setFillColor(NAVY if dark else colors.HexColor("#F1F5F9"))
+            c.roundRect(x,y,width,height,9,stroke=0,fill=1)
+            label(x+13,y+height-19,caption,9,colors.white if dark else GRAY)
+            value=fmt(amount)
+            size=30 if dark else 19
+            from reportlab.pdfbase.pdfmetrics import stringWidth
+            while stringWidth(value,"Helvetica-Bold",size)>width-26 and size>9:
+                size-=1
+            label(x+13,y+13,value,size,colors.white if dark else NAVY,True)
+        card(0,425,w,70,"Coût global employeur du mois",cost,True)
+        cw=(w-12)/2
+        card(0,354,cw,59,"Masse salariale brute",gross)
+        card(cw+12,354,cw,59,"Salaires nets à verser",net)
+        card(0,283,cw,59,"Cotisations sociales du mois",social)
+        card(cw+12,283,cw,59,"Prélèvement à la source",pas)
+        label(0,257,"Répartition des cotisations sociales",13,NAVY,True)
+        palette=[NAVY,colors.HexColor("#6495C7"),colors.HexColor("#D4A343"),colors.HexColor("#B8C5D0"),TEAL]
+        values=[self.groups[k] for k in KEYS]
+        if social>0 and all(v>=0 for v in values) and sum(values)==social:
+            start=90
+            for value,color in zip(values,palette):
+                if value:
+                    angle=360*value/social
+                    c.setFillColor(color)
+                    c.wedge(7,75,177,245,start,angle,stroke=0,fill=1)
+                    start+=angle
+            c.setFillColor(colors.white)
+            c.circle(92,160,59,stroke=0,fill=1)
+            c.setFillColor(NAVY)
+            c.setFont("Helvetica-Bold",12)
+            c.drawCentredString(92,162,fmt(social))
+            c.setFont("Helvetica",9)
+            c.drawCentredString(92,147,"Cotisations")
+        else:
+            label(12,176,"Graphique non applicable",10,GRAY)
+            label(12,159,"Montants signés : voir le détail.",9,GRAY)
+        for i,(name,value,color) in enumerate(zip(LABELS,values,palette)):
+            y=222-i*29
+            c.setFillColor(color)
+            c.roundRect(195,y-2,9,9,2,stroke=0,fill=1)
+            label(212,y,name,10)
+            c.setFillColor(NAVY)
+            c.setFont("Helvetica-Bold",10)
+            c.drawRightString(w-2,y,fmt(value))
+        c.setFillColor(LIGHT)
+        c.roundRect(0,0,w,60,9,stroke=0,fill=1)
+        label(13,40,"Total à reverser aux organismes et à la DGFiP",10,TEAL)
+        label(13,13,fmt(social+pas),23,TEAL,True)
 
 
 def make_report(siret, period, employees, estimated=False, company_name=None, provisional=False):
@@ -54,11 +122,11 @@ def make_report(siret, period, employees, estimated=False, company_name=None, pr
     story = []
     P = lambda value, sty="PDCell": Paragraph(escape(str(value)), styles[sty])
     story += [Paragraph("PaieDyali Entreprise", styles["PDTitle"]),
-              Paragraph("Synthèse mensuelle des coûts salariaux", styles["PDSection"])]
+              Paragraph("Votre entreprise en chiffres", styles["PDSection"])]
     if company_name:
         story.append(Paragraph("Entreprise : "+escape(str(company_name)), styles["Normal"]))
     story += [Paragraph("Période : " + escape(str(period)) + "  |  SIRET : " + escape(str(siret)),
-                        styles["PDSmall"]), Spacer(1, 8*mm)]
+                        styles["PDSmall"]), Paragraph(str(len(employees))+" salarié(s) analysé(s)", styles["PDSmall"]), Spacer(1, 5*mm)]
 
     cost = sum(e["cost"] for e in employees)
     net = sum(e["net"] for e in employees)
@@ -87,23 +155,24 @@ def make_report(siret, period, employees, estimated=False, company_name=None, pr
         t.setStyle(TableStyle(cmd))
         return t
 
-    story.append(table([
-        [P("Indicateur","PDCellHead"),P("Montant","PDCellHeadRight")],
-        [P("Coût global des salariés"),P(fmt(cost),"PDCellRight")],
-        [P("Net total à payer"),P(fmt(net),"PDCellRight")],
-        [P("Masse salariale brute"),P(fmt(gross),"PDCellRight")],
-        [P("Cotisations sociales (salariales + patronales, hors PAS)"),
-         P(fmt(social),"PDCellRight")],
-        [P("DGFiP - Prélèvement à la source"),P(fmt(pas),"PDCellRight")],
-        [P("Total mensuel (social + PAS, hors solde TA)"),P(fmt(overall),"PDCellRight")],
-    ], [116*mm,52*mm]))
-
     company_groups={k:[0,0] for k in KEYS}
     for e in employees:
         for k in KEYS:
             a,b=e["groups"].get(k,(0,0))
             company_groups[k][0]+=a
             company_groups[k][1]+=b
+
+    monthly_cost=cost-annual_ta
+    monthly_social=social-annual_ta
+    monthly_groups={k:sum(company_groups[k])-(annual_ta if k=="URSSAF" else 0) for k in KEYS}
+    story.append(Dashboard(monthly_cost,gross,net,monthly_social,pas,monthly_groups))
+    difference=monthly_cost-(net+monthly_social+pas)
+    if difference:
+        story.append(Paragraph("Écart entre coût employeur et net + cotisations + PAS : "+escape(fmt(difference))+". Autres éléments de paie possibles (frais, acomptes, avantages en nature).",styles["PDSmall"]))
+    if provisional or estimated:
+        story.append(Paragraph("Ventilation indicative : consulter les points de contrôle et les détails.",styles["PDSmall"]))
+    story.append(Paragraph("Montants issus des bulletins de la période. Les dates de règlement dépendent des échéances propres à chaque organisme.",styles["PDSmall"]))
+    story.append(PageBreak())
 
     if provisional:
         story.append(Paragraph("Ventilation indicative : Autres peut inclure des cotisations à qualifier ou une réduction générale non répartie. Ne pas utiliser comme état de règlement.",styles["PDSmall"]))
@@ -126,23 +195,25 @@ def make_report(siret, period, employees, estimated=False, company_name=None, pr
 
     story.append(Paragraph("Classement des salariés par coût",styles["PDSection"]))
     rows=[[P("Salarié","PDCellHead"),P("Coût employeur","PDCellHeadRight"),P("Part du coût","PDCellHeadRight")]]
-    for e in sorted(employees,key=lambda x:x["cost"],reverse=True):
-        rows.append([P(e["name"]),P(fmt(e["cost"]),"PDCellRight"),
-                     P(percent(e["cost"],cost),"PDCellRight")])
-    rows.append([P("TOTAL"),P(fmt(cost),"PDCellRight"),P(percent(cost,cost),"PDCellRight")])
+    for e in sorted(employees,key=lambda x:x["cost"]-x.get("annual_ta",0),reverse=True):
+        rows.append([P(e["name"]),P(fmt(e["cost"]-e.get("annual_ta",0)),"PDCellRight"),
+                     P(percent(e["cost"]-e.get("annual_ta",0),monthly_cost),"PDCellRight")])
+    rows.append([P("TOTAL"),P(fmt(monthly_cost),"PDCellRight"),P(percent(monthly_cost,monthly_cost),"PDCellRight")])
     story.append(table(rows,[89*mm,44*mm,35*mm],total=True))
 
-    story.append(Paragraph("Détail par salarié",styles["PDSection"]))
-    for e in sorted(employees,key=lambda x:x["cost"],reverse=True):
+    
+    for e in sorted(employees,key=lambda x:x["cost"]-x.get("annual_ta",0),reverse=True):
         subtotal=e["sal"]+e["pat"]
         employee_ta=e.get("annual_ta",0)
         with_pas=subtotal+e["pas"]-employee_ta
         section=[Paragraph(escape(e["name"]+" - Matricule "+str(e["mat"])),styles["PDSection"])]
+        if e is sorted(employees,key=lambda x:x["cost"]-x.get("annual_ta",0),reverse=True)[0]:
+            section.insert(0,Paragraph("Détail par salarié",styles["PDSection"]))
         section.append(table([
             [P("Coût employeur","PDCellHeadRight"),P("Part du coût","PDCellHeadRight"),
              P("Brut","PDCellHeadRight"),P("Net à payer","PDCellHeadRight")],
             [P(fmt(e["cost"]),"PDCellRight"),
-             P(percent(e["cost"],cost),"PDCellRight"),
+             P(percent(e["cost"]-e.get("annual_ta",0),monthly_cost),"PDCellRight"),
              P(fmt(e["gross"]),"PDCellRight"),
              P(fmt(e["net"]),"PDCellRight")],
         ],[42*mm]*4))

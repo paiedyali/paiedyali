@@ -15,6 +15,10 @@ class ReportTests(unittest.TestCase):
         result=make_report("00000000000000","11/2026",[e],company_name="Entreprise test")
         self.assertTrue(result.startswith(b"%PDF"))
         with fitz.open(stream=result,filetype="pdf") as doc:
+            first=doc[0].get_text()
+            for expected in ("3 089,64","1 508,82","1 517,01","2 000,00","1 572,63","8,19"):
+                self.assertIn(expected,first)
+            self.assertNotIn("Solde TA",first)
             text=" ".join(p.get_text() for p in doc)
-            for expected in ("3 091,51","1 091,51","419,18","1 510,69","1,87"):
+            for expected in ("3 089,64","1 091,51","419,18","1 510,69","1,87"):
                 self.assertIn(expected,text)
