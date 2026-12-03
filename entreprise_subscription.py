@@ -8,6 +8,8 @@ import time
 import stripe
 import streamlit as st
 from entreprise_catalogue import PLANS, PORTAL_CONFIGURATION, render_offer
+from entreprise_identity import connect, identity_ui
+from entreprise_schema import install_schema
 
 def password_ok(password, encoded):
     try:
@@ -35,10 +37,33 @@ def require_subscription():
             raise ValueError()
     except (ValueError, TypeError):
         accounts = {}
-    if not secret.startswith("sk_test_") or not base.startswith("https://") or not accounts:
+    if not secret.startswith("sk_test_") or not base.startswith("https://"):
         render_offer(st)
         st.stop()
     stripe.api_key = secret
+    if os.getenv("ENTREPRISE_SELF_SERVICE") == "1":
+        if not all(os.getenv(k) for k in ("ENTREPRISE_DATABASE_URL","SMTP_HOST","SMTP_PORT","SMTP_USER","SMTP_PASSWORD","SMTP_FROM")):
+            render_offer(st)
+            st.warning("Configuration du pilote incomplète.")
+            st.stop()
+        try:
+            with connect() as connection:
+                install_schema(connection)
+            if not st.session_state.get("entreprise_identity"):
+                render_offer(st)
+            row = identity_ui(st,base,password_ok)
+            if st.button("Se déconnecter",key="identity_logout"):
+                st.session_state.pop("entreprise_identity",None)
+                st.rerun()
+            st.success("Adresse e-mail confirmée.")
+            st.caption("SIRET : "+row["siret"])
+            st.info("Inscription pilote validée. Le paiement autonome sera activé après validation du compteur de lancement.")
+        except Exception:
+            st.error("Service d'inscription momentanément indisponible.")
+        st.stop()
+    if not accounts:
+        render_offer(st)
+        st.stop()
     email = st.session_state.get("entreprise_login")
     if email not in accounts:
         render_offer(st)
