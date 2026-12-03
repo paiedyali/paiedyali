@@ -1,4 +1,5 @@
 """Pilot subscription gate. Separate Stripe test credentials; no public sign-up yet."""
+import logging
 import hashlib
 import hmac
 import json
@@ -10,6 +11,7 @@ import streamlit as st
 from entreprise_catalogue import PLANS, PORTAL_CONFIGURATION, render_offer
 from entreprise_identity import connect, identity_ui
 from entreprise_schema import install_schema
+from entreprise_billing import billing_ui
 
 def password_ok(password, encoded):
     try:
@@ -56,8 +58,11 @@ def require_subscription():
                 st.rerun()
             st.success("Adresse e-mail confirmée.")
             st.caption("SIRET : "+row["siret"])
+            if os.getenv("ENTREPRISE_TEST_BILLING") == "1":
+                return billing_ui(st,secret,base,row)
             st.info("Inscription pilote validée. Le paiement autonome sera activé après validation du compteur de lancement.")
-        except Exception:
+        except Exception as exc:
+            logging.getLogger("entreprise.subscription").warning("Pilot failure type=%s",type(exc).__name__)
             st.error("Service d'inscription momentanément indisponible.")
         st.stop()
     if not accounts:
