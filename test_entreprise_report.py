@@ -19,6 +19,8 @@ class ReportTests(unittest.TestCase):
             for expected in ("3 089,64","1 508,82","1 517,01","2 000,00","1 572,63","8,19"):
                 self.assertIn(expected,first)
             self.assertNotIn("Solde TA",first)
+            for share in ("57,0 %","12,4 %","3,7 %","26,9 %"):
+                self.assertIn(share,first)
             text=" ".join(p.get_text() for p in doc)
             for expected in ("3 089,64","1 091,51","419,18","1 510,69","1,87"):
                 self.assertIn(expected,text)
