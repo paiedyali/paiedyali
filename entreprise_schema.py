@@ -28,6 +28,18 @@ CREATE TABLE IF NOT EXISTS entreprise_promo_slots (
     state TEXT NOT NULL CHECK(state IN ('reserved','redeemed')),
     reserved_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE TABLE IF NOT EXISTS entreprise_checkout_attempts (
+    id UUID PRIMARY KEY,
+    siret VARCHAR(14) NOT NULL REFERENCES entreprise_accounts(siret),
+    customer_id TEXT NOT NULL,
+    price_id TEXT NOT NULL,
+    promo BOOLEAN NOT NULL,
+    checkout_id TEXT UNIQUE,
+    state TEXT NOT NULL CHECK(state IN ('pending','open','paid','expired')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS entreprise_one_pending_checkout
+ON entreprise_checkout_attempts(siret) WHERE state IN ('pending','open');
 CREATE TABLE IF NOT EXISTS entreprise_stripe_events (
     event_id TEXT PRIMARY KEY,
     processed_at TIMESTAMPTZ NOT NULL DEFAULT now()
