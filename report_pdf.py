@@ -4,6 +4,7 @@ Only called once payslip contributions and employer totals reconcile.
 All monetary inputs are integer cents.
 """
 from io import BytesIO
+from math import cos, sin, radians
 from xml.sax.saxutils import escape
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_RIGHT, TA_CENTER
@@ -64,7 +65,8 @@ class Dashboard(Flowable):
         label(0,257,"Répartition des cotisations sociales",13,NAVY,True)
         palette=[NAVY,colors.HexColor("#6495C7"),colors.HexColor("#D4A343"),colors.HexColor("#B8C5D0"),TEAL]
         values=[self.groups[k] for k in KEYS]
-        if social>0 and all(v>=0 for v in values) and sum(values)==social:
+        valid_chart=social>0 and all(v>=0 for v in values) and sum(values)==social
+        if valid_chart:
             start=90
             for value,color in zip(values,palette):
                 if value:
@@ -73,7 +75,16 @@ class Dashboard(Flowable):
                     c.wedge(7,75,177,245,start,angle,stroke=0,fill=1)
                     start+=angle
             c.setFillColor(colors.white)
-            c.circle(92,160,59,stroke=0,fill=1)
+            c.circle(92,160,51,stroke=0,fill=1)
+            start=90
+            for value,color in zip(values,palette):
+                angle=360*value/social
+                if value/social>=0.08:
+                    middle=radians(start+angle/2)
+                    c.setFillColor(NAVY if color in (palette[1],palette[2],palette[3]) else colors.white)
+                    c.setFont("Helvetica-Bold",9)
+                    c.drawCentredString(92+68*cos(middle),157+68*sin(middle),f"{100*value/social:.1f}".replace(".",",")+" %")
+                start+=angle
             c.setFillColor(NAVY)
             c.setFont("Helvetica-Bold",12)
             c.drawCentredString(92,162,fmt(social))
@@ -86,6 +97,8 @@ class Dashboard(Flowable):
             y=222-i*29
             c.setFillColor(color)
             c.roundRect(195,y-2,9,9,2,stroke=0,fill=1)
+            if valid_chart and 0<value/social<0.08:
+                name += " ("+f"{100*value/social:.1f}".replace(".",",")+" %)"
             label(212,y,name,10)
             c.setFillColor(NAVY)
             c.setFont("Helvetica-Bold",10)
