@@ -1,5 +1,6 @@
 """Self-service identity for the isolated test environment."""
 import hashlib
+import logging
 import os
 import re
 import secrets
@@ -13,6 +14,7 @@ from psycopg.rows import dict_row
 from entreprise_schema import install_schema
 from entreprise_catalogue import PLANS
 
+logger = logging.getLogger("entreprise.identity")
 TERMS_VERSION = "pilote-2026-12"
 EMAIL_RE = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
 
@@ -59,7 +61,10 @@ def send_token(email,token,purpose,base):
     msg.set_content("Bonjour,\n\n"+subject+" :\n"+url+"\n\nCe lien est valable une heure et utilisable une seule fois. Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.\n\nPaieDyali")
     with smtplib.SMTP_SSL(os.environ["SMTP_HOST"],int(os.environ["SMTP_PORT"]),timeout=15,context=ssl.create_default_context()) as smtp:
         smtp.login(os.environ["SMTP_USER"],os.environ["SMTP_PASSWORD"])
-        smtp.send_message(msg)
+        refused = smtp.send_message(msg)
+        if refused:
+            raise smtplib.SMTPRecipientsRefused(refused)
+    logger.warning("Entreprise SMTP: message accepted by relay; purpose=%s", purpose)
 
 def register(email,siret,company,password,maximum):
     if not EMAIL_RE.fullmatch(email) or len(email)>254 or not valid_siret(siret) or not 2<=len(company)<=200 or maximum not in [p.maximum for p in PLANS]:
@@ -67,12 +72,15 @@ def register(email,siret,company,password,maximum):
     hashed=password_hash(password)
     with connect() as c:
         if not rate_limit(c,"registration",30,3600):
+            logger.warning("Entreprise registration: rate limited")
             return None
         row=c.execute("""INSERT INTO entreprise_accounts(id,email,siret,company_name,password_hash,plan_max,terms_version)
             VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id""",
             (uuid.uuid4(),email,siret,company,hashed,maximum,TERMS_VERSION)).fetchone()
         if row:
+            logger.warning("Entreprise registration: account created")
             return issue_token(c,row["id"],"verify")
+        logger.warning("Entreprise registration: existing email or establishment")
 
 def resend(email,purpose):
     with connect() as c:
@@ -163,10 +171,13 @@ def identity_ui(st,base,password_ok):
             else:
                 try:
                     token=register(email,siret,company,pw,plan.maximum)
-                    if token: send_token(email,token,"verify",base)
-                    st.info("Si l'inscription est possible, un lien de confirmation vous sera envoyé.")
+                    if token:
+                        send_token(email,token,"verify",base)
+                    st.info("Si l’inscription est possible, un lien de confirmation vous sera envoyé. Vérifiez aussi les courriers indésirables. Si vous êtes déjà inscrit, utilisez le renvoi du lien.")
                 except ValueError as exc: st.error(str(exc))
-                except (OSError,smtplib.SMTPException): st.error("Envoi indisponible. Utilisez le renvoi du lien plus tard.")
+                except (OSError,smtplib.SMTPException) as exc:
+                    logger.warning("Entreprise SMTP: registration send failed; type=%s",type(exc).__name__)
+                    st.error("Envoi indisponible. Utilisez le renvoi du lien plus tard.")
     with tab3:
         with st.form("identity-resend"):
             email=st.text_input("Adresse e-mail").strip().lower()
@@ -177,6 +188,9 @@ def identity_ui(st,base,password_ok):
                 token=resend(email,purpose)
                 if token:
                     try: send_token(email,token,purpose,base)
-                    except (OSError,smtplib.SMTPException): st.error("Envoi momentanément indisponible.")
+                    except (OSError,smtplib.SMTPException) as exc:
+                        logger.warning("Entreprise SMTP: resend failed; type=%s",type(exc).__name__)
+                        st.error("Envoi momentanément indisponible.")
+                        st.stop()
             st.info("Si le compte est éligible, un e-mail sera envoyé.")
     st.stop()
