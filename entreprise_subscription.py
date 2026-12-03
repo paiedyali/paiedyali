@@ -40,7 +40,6 @@ def require_subscription():
     if not secret.startswith("sk_test_") or not base.startswith("https://"):
         render_offer(st)
         st.stop()
-    stripe.api_key = secret
     if os.getenv("ENTREPRISE_SELF_SERVICE") == "1":
         if not all(os.getenv(k) for k in ("ENTREPRISE_DATABASE_URL","SMTP_HOST","SMTP_PORT","SMTP_USER","SMTP_PASSWORD","SMTP_FROM")):
             render_offer(st)
@@ -96,13 +95,13 @@ def require_subscription():
         st.stop()
     st.caption(f"SIRET abonné : {siret} · Jusqu'à {limit} salariés")
     try:
-        price_obj = stripe.Price.retrieve(price)
+        price_obj = stripe.Price.retrieve(price, api_key=secret)
         if (not price_obj.active or price_obj.livemode or price_obj.currency != "eur"
                 or price_obj.type != "recurring" or price_obj.recurring.interval != "month"
                 or price_obj.recurring.interval_count != 1):
             st.error("Tarif mensuel de test non configuré.")
             st.stop()
-        subscriptions = list(stripe.Subscription.list(customer=customer, status="all", limit=100).auto_paging_iter())
+        subscriptions = list(stripe.Subscription.list(customer=customer, status="all", limit=100, api_key=secret).auto_paging_iter())
         active = any(valid_subscription(s, customer, siret, price) for s in subscriptions)
         if not active:
             st.info("Un abonnement actif est nécessaire avant toute analyse.")
@@ -111,7 +110,7 @@ def require_subscription():
                 st.stop()
             if st.button("Souscrire (mode test)", type="primary"):
                 checkout = stripe.checkout.Session.create(
-                    customer=customer, mode="subscription",
+                    customer=customer, mode="subscription", api_key=secret,
                     line_items=[{"price":price,"quantity":1}],
                     subscription_data={"metadata":{"siret":siret}},
                     automatic_tax={"enabled":True},
@@ -125,7 +124,7 @@ def require_subscription():
                 st.link_button("Continuer vers Stripe", checkout.url)
             st.stop()
         if st.button("Gérer mon abonnement"):
-            portal = stripe.billing_portal.Session.create(customer=customer,configuration=PORTAL_CONFIGURATION,return_url=base+"/?espace=entreprise")
+            portal = stripe.billing_portal.Session.create(customer=customer,api_key=secret,configuration=PORTAL_CONFIGURATION,return_url=base+"/?espace=entreprise")
             st.link_button("Ouvrir le portail Stripe", portal.url)
         return siret, limit
     except stripe.StripeError:
