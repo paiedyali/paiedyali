@@ -35,6 +35,8 @@ def paid_access(s, customer, siret, price, now=None, live=False):
     now = time.time() if now is None else now
     items = s.get("items",{}).get("data",[])
     invoice = s.get("latest_invoice") or {}
+    if live and (not isinstance(invoice,dict) or invoice.get("livemode") is not True or (invoice.get("customer_address") or {}).get("country")!="FR"):
+        return False
     return (s.get("livemode") is live and s.get("status") == "active"
         and s.get("customer") == customer and s.get("metadata",{}).get("siret") == siret
         and len(items)==1 and items[0].get("quantity")==1
@@ -128,7 +130,7 @@ def begin_checkout(secret,base,row,plan,customer,live=False):
         subscription_data={"metadata":metadata},
         automatic_tax={"enabled":not live},billing_address_collection="required",
         customer_update={"address":"auto","name":"auto"},tax_id_collection={"enabled":True},
-        payment_method_types=["card"],success_url=base+"/?espace=entreprise",
+        payment_method_types=["card","sepa_debit"] if live else ["card"],success_url=base+"/?espace=entreprise",
         cancel_url=base+"/?espace=entreprise",
         idempotency_key="pd-ent-checkout-"+str(attempt["id"]),**opts)
     if session.get("livemode") is not live or session.get("customer")!=customer:
