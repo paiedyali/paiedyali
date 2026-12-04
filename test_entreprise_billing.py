@@ -6,7 +6,7 @@ from copy import deepcopy
 
 class BillingTests(unittest.TestCase):
     def setUp(self):
-        self.s={"id":"sub_test","livemode":False,"status":"active","customer":"cus_test","metadata":{"siret":"123"},"items":{"data":[{"quantity":1,"price":{"id":"price_test"}}]},"current_period_end":2000,"latest_invoice":{"status":"paid","paid":True,"amount_paid":2280,"customer":"cus_test","subscription":"sub_test"}}
+        self.s={"id":"sub_test","livemode":False,"status":"active","customer":"cus_test","metadata":{"siren":"123"},"items":{"data":[{"quantity":1,"price":{"id":"price_test"}}]},"current_period_end":2000,"latest_invoice":{"status":"paid","paid":True,"amount_paid":2280,"customer":"cus_test","subscription":"sub_test"}}
     def access(self,s):
         return paid_access(s,"cus_test","123","price_test",now=1000)
     def test_paid(self):
