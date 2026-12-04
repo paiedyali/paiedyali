@@ -161,7 +161,7 @@ def make_report(siret, period, employees, estimated=False, company_name=None, pr
               Paragraph("Votre entreprise en chiffres", styles["PDSection"])]
     if company_name:
         story.append(Paragraph("Entreprise : "+escape(str(company_name)), styles["Normal"]))
-    story += [Paragraph("Période : " + escape(str(period)) + "  |  SIRET : " + escape(str(siret)),
+    story += [Paragraph("Période : " + escape(str(period)) + ("  |  SIREN : " if len(str(siret))==9 else "  |  SIRET : ") + escape(str(siret)),
                         styles["PDSmall"]), Paragraph(str(len(employees))+" salarié(s) analysé(s)", styles["PDSmall"]), Spacer(1, 5*mm)]
 
     cost = sum(e["cost"] for e in employees)
