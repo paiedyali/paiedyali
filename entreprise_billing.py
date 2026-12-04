@@ -24,7 +24,7 @@ def require_key(secret,live=False):
 def tax_options(secret,live=False):
     if not live:
         return {"line_item":{}}
-    rate=stripe.TaxRate.retrieve(os.environ["ENTREPRISE_LIVE_TAX_RATE"],api_key=secret)
+    rate=stripe.TaxRate.retrieve(os.environ.get("ENTREPRISE_LIVE_TAX_RATE","txr_1UitkpLpGYqpYb7go6spSxPS"),api_key=secret)
     if not (rate.get("livemode") is True and rate.get("active") is True
             and rate.get("percentage")==20 and rate.get("inclusive") is False
             and rate.get("country")=="FR"):
