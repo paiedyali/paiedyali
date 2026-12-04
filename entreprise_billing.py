@@ -57,7 +57,7 @@ def check_price(secret,plan,live=False):
     return p
 
 def check_coupon(secret,plan,product,live=False):
-    c=stripe.Coupon.retrieve(plan.coupon,api_key=secret)
+    c=stripe.Coupon.retrieve(plan.coupon,api_key=secret,expand=["applies_to"])
     if not (c.get("livemode") is live and c.get("valid") and c.get("currency")=="eur"
             and c.get("amount_off")==(plan.normal-plan.launch)*100
             and c.get("duration")=="repeating" and c.get("duration_in_months")==6):
