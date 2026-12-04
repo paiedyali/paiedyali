@@ -7,8 +7,8 @@ from reduction_2026 import observed_t1_rate, estimate_standard_split
 st.title("PaieDyali Entreprise")
 st.caption("Pilote Quadra — accès réservé. Analyse des bulletins PDF originaux, sans saisie manuelle.")
 from entreprise_subscription import require_subscription
-subscribed_siret, max_employees = require_subscription()
-st.info("Importez les bulletins d'un même établissement et d'un même mois. Le rapport couvre uniquement les bulletins importés. Les montants par organisme sont indicatifs et ne constituent pas un état de règlement.")
+subscribed_siren, max_employees = require_subscription()
+st.info("Importez les bulletins d'une même entreprise (SIREN) et d'un même mois, y compris plusieurs établissements. Le rapport couvre uniquement les bulletins importés. Les montants par organisme sont indicatifs et ne constituent pas un état de règlement.")
 MONEY=re.compile(r"-?\d+\.\d{2,4}")
 # Codes de rubrique variables selon le dossier : E, EQ, EW, E_, SW.
 # EMUT (mutuelle) et les rubriques apprenti doivent être acceptés.
@@ -211,7 +211,7 @@ def parse(path=None, *, text=None):
         d=re.search(r"P[ée]riode\s*:\s*([^\n]+)",p)
         if not (employee_id and s and d):errors.append("Identité incomplète page "+str(n));continue
         key=(s.group(1),d.group(1).strip(),employee_id)
-        q=found.setdefault(key,dict(period=d.group(1).strip(),mat=employee_id,nom=None,company=None,pages=[],lines=[],unknown=[],brut=None,pat=None,net=None,pas=None,cout=None,q_layout=False,net_before_tax=None,net_source=None,pas_row_seen=False))
+        q=found.setdefault(key,dict(siret=s.group(1),period=d.group(1).strip(),mat=employee_id,nom=None,company=None,pages=[],lines=[],unknown=[],brut=None,pat=None,net=None,pas=None,cout=None,q_layout=False,net_before_tax=None,net_source=None,pas_row_seen=False))
         q["pages"].append(n)
         company_match=re.search(r"(?im)^\s*Soci[eé]t[eé]\s+([^\n]+)",p)
         if company_match and not q["company"]:
@@ -489,11 +489,11 @@ try:
     del raw
 except Exception:
     st.error("Lecture impossible. Vérifiez le PDF original.");st.stop()
-if errors or not people or len(set(x[0] for x in people))!=1 or len(set(x[1] for x in people))!=1:
+if errors or not people or len(set(x[1] for x in people))!=1:
     st.error("Dossier ou période incohérents, ou lecture incomplète.");st.stop()
 if next(iter(people))[0] != subscribed_siret:
-    st.error("Le SIRET du dossier ne correspond pas à votre abonnement.");st.stop()
-if len({key[2] for key in people}) > max_employees:
+    st.error("Au moins un bulletin appartient à un SIREN différent de votre abonnement.");st.stop()
+if len({(key[0],key[2]) for key in people}) > max_employees:
     st.error("L'effectif importé dépasse la tranche de votre abonnement. Contactez le support.");st.stop()
 st.caption(f"Périmètre : {len(people)} salarié(s) identifié(s) dans les bulletins importés.")
 CATEGORIES=["URSSAF","RETRAITE","PREVOYANCE","MUTUELLE","AUTRES"]
@@ -539,7 +539,7 @@ for person in people.values():
     elif person["delta"]!=0:reasons.append("Écart patronal : "+euro(person["delta"]))
     if (person["brut"] or 0)>0 and not person["lines"]:reasons.append("Aucune cotisation reconnue")
     if "REDUCTION_MIXTE" in person["groups"]:reasons.append("Réduction non répartie")
-    diagnostics.append({"Matricule":person["mat"],
+    diagnostics.append({"SIRET":person["siret"],"Matricule":person["mat"],
                         "Salarié":person["nom"] or "Non reconnu",
                         "Pages PDF":", ".join(map(str,person["pages"])),
                         "Lignes reconnues":len(person["lines"]),
@@ -549,7 +549,7 @@ for person in people.values():
 repartition_incomplete=contributions_incomplete
 
 st.subheader("Synthèse de la société")
-st.caption("Dossier SIRET : "+next(iter(people))[0]+" · Période : "+next(iter(people))[1])
+st.caption("SIREN : "+subscribed_siren+" · Établissements : "+str(len({key[0] for key in people}))+" · Période : "+next(iter(people))[1])
 all_cost_known=all(p["cout"] is not None for p in people.values())
 all_net_known=all(p["net"] is not None for p in people.values())
 inferred_net=any(p["net_source"]=="calcul net avant PAS - PAS" for p in people.values())
@@ -577,7 +577,7 @@ if not all_net_known:
 if inferred_net:
     with st.expander("Contrôle technique du net à payer",expanded=False):
         st.caption("Sur certains bulletins sans ligne NET PAYE exploitable, le net est reconstitué avec le net avant impôt et le prélèvement à la source indiqués sur le même bulletin.")
-        st.dataframe([{"Matricule":p["mat"],"Net calculé":euro(p["net"]),
+        st.dataframe([{"SIRET":p["siret"],"Matricule":p["mat"],"Net calculé":euro(p["net"]),
                        "Net avant impôt":euro(p["net_before_tax"]),"PAS":euro(p["pas"])}
                       for p in people.values() if p["net_source"]=="calcul net avant PAS - PAS"],
                      hide_index=True,use_container_width=True)
@@ -594,7 +594,7 @@ elif collector_uncertain:
     st.info("Total social rapproché avec les bulletins, mais la ventilation par organisme reste indisponible : les réductions générales regroupent URSSAF et retraite.")
 if all_cost_known and cout_global>0:
     st.subheader("Classement des salariés par coût employeur")
-    rank_rows=[{"Salarié":p["nom"] or "Matricule "+p["mat"],"Matricule":p["mat"],
+    rank_rows=[{"Salarié":p["nom"] or "Matricule "+p["mat"],"Matricule":p["mat"],"SIRET":p["siret"],
                 "Coût employeur":euro(p["cout"]),"Part du coût global":pct(p["cout"],cout_global)}
                for p in sorted(people.values(),key=lambda p:p["cout"],reverse=True)]
     rank_rows.append({"Salarié":"TOTAL","Matricule":"","Coût employeur":euro(cout_global),"Part du coût global":"100,00 %"})
@@ -610,7 +610,7 @@ if contributions_incomplete or has_unknown:
     st.subheader("Diagnostic du dossier")
     st.dataframe(diagnostics,hide_index=True,use_container_width=True)
     with st.expander("Rubriques à identifier",expanded=True):
-        unknown_rows=[{"Matricule":p["mat"],"Page":x["page"],
+        unknown_rows=[{"SIRET":p["siret"],"Matricule":p["mat"],"Page":x["page"],
                        "Code":x.get("code") or "Sans code","Libellé":x["label"],
                        "Salariales":euro(x["sal"]),"Patronales":euro(x["pat"])}
                       for p in people.values() for x in p["unknown"]]
@@ -631,7 +631,7 @@ sante_ambigue=[
     and "COMPLEMENTAIRE SANTE" in normalized_label(x["label"])]
 mutuelle_sal=sum(x["sal"] for p,x in mutuelle_lignes)
 mutuelle_pat=sum(x["pat"] for p,x in mutuelle_lignes)
-mutuelle_matricules=set(p["mat"] for p,x in mutuelle_lignes
+mutuelle_matricules=set((p["siret"],p["mat"]) for p,x in mutuelle_lignes
                        if x["sal"]!=0 or x["pat"]!=0)
 if mutuelle_lignes:
     st.subheader("Mutuelle identifiée dans les bulletins")
@@ -652,7 +652,7 @@ if sante_ambigue:
 
 # Diagnostic autonome à partir des bulletins : aucune donnée du tableau
 # de charges n'est nécessaire pour expliquer une ligne de santé.
-health_rows=[{"Matricule":p["mat"],
+health_rows=[{"SIRET":p["siret"],"Matricule":p["mat"],
               "Page":x["page"],
               "Libellé":x["label"],
               "Salariales":euro(x["sal"]),
@@ -719,7 +719,7 @@ else:
 
 st.subheader("Détail par salarié")
 for p in people.values():
-    with st.expander((p["nom"] or "Nom non reconnu")+" · Matricule "+p["mat"],expanded=len(people)==1):
+    with st.expander((p["nom"] or "Nom non reconnu")+" · Matricule "+p["mat"]+" · SIRET "+p["siret"],expanded=len(people)==1):
         g=category_totals(p)
         employee_ta=annual_ta(p)
         sal=sum(v[0] for v in g.values())
@@ -813,7 +813,7 @@ if pdf_allowed:
         g=category_totals(person)
         pdf_employees.append({
             "name":person["nom"] or "Matricule "+person["mat"],
-            "mat":person["mat"],"gross":person["brut"] or 0,
+            "mat":person["mat"]+" · SIRET "+person["siret"],"gross":person["brut"] or 0,
             "net":person["net"],"pas":person["pas"],"cost":person["cout"],
             "sal":sum(x[0] for x in g.values()),
             "pat":sum(x[1] for x in g.values()),
@@ -821,10 +821,10 @@ if pdf_allowed:
             "annual_ta":annual_ta(person),
         })
     try:
-        pdf_bytes=make_report(next(iter(people))[0],next(iter(people))[1],
+        pdf_bytes=make_report(subscribed_siren,next(iter(people))[1],
                               pdf_employees,estimated=estimated_collector or collector_uncertain,
                               provisional=has_unknown or collector_uncertain or ambiguous_collector,
-                              company_name=next(iter(people.values())).get("company"))
+                              company_name=next(iter(people.values())).get("company") if len({key[0] for key in people})==1 else None)
         st.download_button("Télécharger le rapport PDF",data=pdf_bytes,
                            file_name="paiedyali_rapport_entreprise.pdf",
                            mime="application/pdf",use_container_width=True)
@@ -842,7 +842,7 @@ else:
     import io
     csv_buffer=io.StringIO()
     csv_writer=csv.writer(csv_buffer,delimiter=";")
-    csv_writer.writerow(["Période","Salarié","Matricule","Brut","Net à payer","DGFiP PAS",
+    csv_writer.writerow(["Période","SIRET","Salarié","Matricule","Brut","Net à payer","DGFiP PAS",
                          "Coût employeur","Cotisations salariales","Cotisations patronales",
                          "Cotisations totales","URSSAF mensuelle","Retraite","Prévoyance","Mutuelle","Autres","Solde TA annuel",
                          "Statut du contrôle"])
@@ -851,7 +851,7 @@ else:
         sal_total=sum(x[0] for x in categorized.values())
         pat_total=sum(x[1] for x in categorized.values())
         csv_writer.writerow([
-            next(iter(people))[1],person["nom"] or "Nom non reconnu",person["mat"],
+            next(iter(people))[1],person["siret"],person["nom"] or "Nom non reconnu",person["mat"],
             euro(person["brut"]) if person["brut"] is not None else "Non déterminé",
             euro(person["net"]) if person["net"] is not None else "Non déterminé",
             euro(person["pas"]) if person["pas"] is not None else "Non déterminé",
