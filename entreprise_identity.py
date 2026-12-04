@@ -15,15 +15,15 @@ from entreprise_schema import install_schema
 from entreprise_catalogue import PLANS
 
 logger = logging.getLogger("entreprise.identity")
-TERMS_VERSION = "pilote-2026-12"
-LIVE_TERMS_VERSION = "commercial-2026-12"
+TERMS_VERSION = "pilote-siren-2026-12"
+LIVE_TERMS_VERSION = "commercial-siren-2026-12"
 EMAIL_RE = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
 
 def connect():
     live=os.getenv("ENTREPRISE_LIVE_ENABLED")=="1"
     # A separate schema on the same database keeps pilot accounts and slots isolated.
     return psycopg.connect(os.environ["ENTREPRISE_DATABASE_URL"], row_factory=dict_row, connect_timeout=5,
-                           options="-c search_path=entreprise_live" if live else "-c search_path=public")
+                           options="-c search_path=entreprise_siren_live" if live else "-c search_path=entreprise_siren_test")
 
 def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
@@ -34,10 +34,10 @@ def password_hash(password):
     salt = secrets.token_bytes(16)
     return salt.hex()+":"+hashlib.scrypt(password.encode(),salt=salt,n=16384,r=8,p=1,dklen=32).hex()
 
-def valid_siret(s):
-    if not re.fullmatch(r"[0-9]{14}",s) or s == "0"*14:
+def valid_siren(s):
+    if not re.fullmatch(r"[0-9]{9}",s) or s == "0"*9:
         return False
-    return sum(sum(map(int,str(int(x)*(2 if i%2==0 else 1)))) for i,x in enumerate(s))%10==0
+    return sum(sum(map(int,str(int(x)*(2 if i%2==1 else 1)))) for i,x in enumerate(s))%10==0
 
 def rate_limit(c,bucket,maximum,seconds):
     row=c.execute("""INSERT INTO entreprise_auth_limits(bucket,attempts,expires_at)
@@ -70,17 +70,17 @@ def send_token(email,token,purpose,base):
             raise smtplib.SMTPRecipientsRefused(refused)
     logger.warning("Entreprise SMTP: message accepted by relay; purpose=%s", purpose)
 
-def register(email,siret,company,password,maximum):
-    if not EMAIL_RE.fullmatch(email) or len(email)>254 or not valid_siret(siret) or not 2<=len(company)<=200 or maximum not in [p.maximum for p in PLANS]:
+def register(email,siren,company,password,maximum):
+    if not EMAIL_RE.fullmatch(email) or len(email)>254 or not valid_siren(siren) or not 2<=len(company)<=200 or maximum not in [p.maximum for p in PLANS]:
         raise ValueError("Vérifiez les informations saisies.")
     hashed=password_hash(password)
     with connect() as c:
         if not rate_limit(c,"registration",30,3600):
             logger.warning("Entreprise registration: rate limited")
             return None
-        row=c.execute("""INSERT INTO entreprise_accounts(id,email,siret,company_name,password_hash,plan_max,terms_version)
+        row=c.execute("""INSERT INTO entreprise_accounts(id,email,siren,company_name,password_hash,plan_max,terms_version)
             VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id""",
-            (uuid.uuid4(),email,siret,company,hashed,maximum,LIVE_TERMS_VERSION if os.getenv("ENTREPRISE_LIVE_ENABLED")=="1" else TERMS_VERSION)).fetchone()
+            (uuid.uuid4(),email,siren,company,hashed,maximum,LIVE_TERMS_VERSION if os.getenv("ENTREPRISE_LIVE_ENABLED")=="1" else TERMS_VERSION)).fetchone()
         if row:
             logger.warning("Entreprise registration: account created")
             return issue_token(c,row["id"],"verify")
@@ -165,9 +165,10 @@ def identity_ui(st,base,password_ok):
     with tab2:
         with st.form("identity-register"):
             email=st.text_input("E-mail professionnel").strip().lower()
-            siret=st.text_input("SIRET").replace(" ","")
+            siren=st.text_input("SIREN (9 chiffres)").replace(" ","")
+            st.caption("Tous les bulletins doivent appartenir à ce SIREN. Plusieurs établissements sont acceptés dans la limite de l’effectif total souscrit.")
             company=st.text_input("Raison sociale").strip()
-            plan=st.selectbox("Effectif",PLANS,format_func=lambda p:p.label+" salariés")
+            plan=st.selectbox("Effectif total de l’entreprise",PLANS,format_func=lambda p:p.label+" salariés")
             pw=st.text_input("Mot de passe (12 caractères minimum)",type="password")
             if live:
                 st.markdown("[CGV](https://paiedyali.fr/cgv-entreprises.html) · [Confidentialité](https://paiedyali.fr/confidentialite-entreprises.html) · [Accord de sous-traitance RGPD](https://paiedyali.fr/accord-sous-traitance.html)")
@@ -177,7 +178,7 @@ def identity_ui(st,base,password_ok):
             if not accepted: st.error("Veuillez accepter les documents contractuels." if live else "Confirmez votre participation au pilote.")
             else:
                 try:
-                    token=register(email,siret,company,pw,plan.maximum)
+                    token=register(email,siren,company,pw,plan.maximum)
                     if token:
                         send_token(email,token,"verify",base)
                     st.info("Si l’inscription est possible, un lien de confirmation vous sera envoyé. Vérifiez aussi les courriers indésirables. Si vous êtes déjà inscrit, utilisez le renvoi du lien.")
