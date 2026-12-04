@@ -3,14 +3,14 @@ import unittest
 from unittest.mock import patch
 import os
 import smtplib
-from entreprise_identity import valid_siret, password_hash, digest, send_token
+from entreprise_identity import valid_siren, password_hash, digest, send_token
 from entreprise_subscription import password_ok
 
 class IdentityTests(unittest.TestCase):
-    def test_siret_checksum(self):
-        self.assertTrue(valid_siret("93997360800010"))
-        for s in ("93997360800011","00000000000000","123","abcdefghijk123"):
-            self.assertFalse(valid_siret(s))
+    def test_siren_checksum(self):
+        self.assertTrue(valid_siren("939973608"))
+        for s in ("939973609","000000000","123","abcdefghijk123"):
+            self.assertFalse(valid_siren(s))
     def test_password(self):
         p="test-pass-very-long"
         a,b=password_hash(p),password_hash(p)
