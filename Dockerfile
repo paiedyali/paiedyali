@@ -16,6 +16,6 @@ COPY entreprise_preflight.py app.py entreprise_identity.py entreprise_schema.py 
 RUN python -m compileall -q entreprise_preflight.py app.py entreprise_identity.py entreprise_schema.py entreprise_catalogue.py entreprise.py entreprise_subscription.py entreprise_promo.py entreprise_billing.py report_pdf.py reduction_2026.py && python -m unittest test_regression_semantics test_reduction_2026 test_entreprise_subscription test_entreprise_identity test_entreprise_billing test_entreprise_report
 EXPOSE 10000
 
-CMD ["bash", "-lc", "python -m streamlit run app.py --server.address=0.0.0.0 --server.port=$PORT --server.headless=true --server.fileWatcherType=none --browser.gatherUsageStats=false"]
+CMD ["bash", "-lc", "if [ \"$ENTREPRISE_PREFLIGHT_READONLY\" = 1 ]; then timeout 25s python -u entreprise_preflight.py || echo preflight-incomplete; fi; exec python -m streamlit run app.py --server.address=0.0.0.0 --server.port=$PORT --server.headless=true --server.fileWatcherType=none --browser.gatherUsageStats=false"]
 
 ENV STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
