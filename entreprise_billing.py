@@ -102,6 +102,10 @@ def refresh_open(secret,siren=None,live=False):
         with connect() as c:
             reconcile_checkout(c,a["id"],session,live=live,subscription=sub)
 
+def checkout_customer_options():
+    # B2B identity is already recorded by SIREN; VAT ID is not mandatory.
+    return {"billing_address_collection":"required","customer_update":{"address":"auto","name":"auto"},"tax_id_collection":{"enabled":False}}
+
 def begin_checkout(secret,base,row,plan,customer,live=False):
     require_key(secret,live)
     p=check_price(secret,plan,live)
@@ -131,9 +135,8 @@ def begin_checkout(secret,base,row,plan,customer,live=False):
     session=stripe.checkout.Session.create(api_key=secret,customer=customer,mode="subscription",
         line_items=[{"price":plan.price,"quantity":1,**tax["line_item"]}],metadata=metadata,
         subscription_data={"metadata":metadata},
-        automatic_tax={"enabled":not live},billing_address_collection="required",
-        customer_update={"address":"auto","name":"auto"},tax_id_collection={"enabled":True},
-        payment_method_types=["card","sepa_debit"] if live else ["card"],success_url=base+"/?espace=entreprise",
+        automatic_tax={"enabled":not live},**checkout_customer_options(),
+        payment_method_types=["card","sepa_debit"] if live or os.getenv("ENTREPRISE_TEST_SEPA")=="1" else ["card"],success_url=base+"/?espace=entreprise",
         cancel_url=base+"/?espace=entreprise",
         idempotency_key="pd-ent-checkout-"+str(attempt["id"]),**opts)
     if session.get("livemode") is not live or session.get("customer")!=customer:
