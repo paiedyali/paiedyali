@@ -489,12 +489,18 @@ try:
     del raw
 except Exception:
     st.error("Lecture impossible. Vérifiez le PDF original.");st.stop()
-if errors or not people or len(set(x[1] for x in people))!=1:
-    st.error("Dossier ou période incohérents, ou lecture incomplète.");st.stop()
-if next(iter(people))[0] != subscribed_siret:
-    st.error("Au moins un bulletin appartient à un SIREN différent de votre abonnement.");st.stop()
-if len({(key[0],key[2]) for key in people}) > max_employees:
-    st.error("L'effectif importé dépasse la tranche de votre abonnement. Contactez le support.");st.stop()
+def validate_scope(people, errors, siren, maximum):
+    if errors or not people or len({key[1] for key in people}) != 1:
+        return "Dossier ou période incohérents, ou lecture incomplète."
+    if not re.fullmatch(r"[0-9]{9}",siren) or any(not re.fullmatch(r"[0-9]{14}",key[0]) or key[0][:9]!=siren for key in people):
+        return "Au moins un bulletin appartient à un SIREN différent de votre abonnement."
+    if len({(key[0],key[2]) for key in people}) > maximum:
+        return "L'effectif importé dépasse la tranche de votre abonnement. Contactez le support."
+    return None
+
+scope_error=validate_scope(people,errors,subscribed_siren,max_employees)
+if scope_error:
+    st.error(scope_error);st.stop()
 st.caption(f"Périmètre : {len(people)} salarié(s) identifié(s) dans les bulletins importés.")
 CATEGORIES=["URSSAF","RETRAITE","PREVOYANCE","MUTUELLE","AUTRES"]
 LABELS={"URSSAF":"URSSAF","RETRAITE":"Retraite","PREVOYANCE":"Prévoyance","MUTUELLE":"Mutuelle","AUTRES":"Autres"}
