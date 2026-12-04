@@ -1,4 +1,4 @@
-import os,re,hmac,tempfile,subprocess,unicodedata
+import os,re,hmac,subprocess,unicodedata
 from pathlib import Path
 from decimal import Decimal
 from collections import defaultdict
@@ -200,8 +200,8 @@ def extract_employee_id(page_text):
     m=re.search(r"(?im)^\s*Matricule\s*:\s*([A-Za-z0-9][A-Za-z0-9_-]{0,31})(?=\s|$)",page_text)
     return m.group(1) if m else None
 
-def parse(path):
-    txt=subprocess.check_output(["pdftotext","-layout",str(path),"-"],timeout=30).decode("utf8")
+def parse(path=None, *, text=None):
+    txt=text if text is not None else subprocess.check_output(["pdftotext","-layout",str(path),"-"],timeout=30).decode("utf8")
     pages=[p for p in txt.split("\f") if p.strip()]
     if len(pages)>70:raise ValueError("Trop de pages")
     found={};errors=[]
@@ -467,21 +467,28 @@ def parse(path):
         q["groups"]=dict(groups)
         q["delta"]=None if q["pat"] is None else sum(x[1] for x in groups.values())-q["pat"]
     return found,errors
-uploaded=st.file_uploader("Importer les bulletins PDF originaux Quadra",type="pdf")
+# Rotate the uploader key to discard the previous widget and its uploaded file.
+def finish_analysis():
+    st.session_state["entreprise_upload_generation"]=st.session_state.get("entreprise_upload_generation",0)+1
+
+if st.button("Terminer l’analyse et effacer les données",key="entreprise_finish",on_click=finish_analysis):
+    st.success("Analyse terminée. Import retiré de la session.")
+    st.stop()
+generation=st.session_state.get("entreprise_upload_generation",0)
+uploaded=st.file_uploader("Importer les bulletins PDF originaux Quadra",type="pdf",key=f"entreprise_pdf_{generation}")
 if uploaded is None:st.stop()
 if uploaded.size>15*1024*1024:st.error("PDF trop volumineux");st.stop()
-path=None
 try:
-    with tempfile.NamedTemporaryFile(suffix=".pdf",delete=False) as t:
-        path=Path(t.name);t.write(uploaded.getvalue())
-    raw=subprocess.check_output(["pdftotext","-layout",str(path),"-"],timeout=30).decode("utf8")
+    # Pipe directly to Poppler: no application-created PDF on disk.
+    raw=subprocess.run(["pdftotext","-layout","-","-"],input=uploaded.getvalue(),
+                       stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+                       timeout=30,check=True).stdout.decode("utf8")
     if "##BULLETIN##" in raw or ("A déduire" in raw and "Charges patronales" in raw and "BULLETIN DE SALAIRE" in raw) or not ("Montant salarial" in raw and "Mt patronal" in raw):
         st.error("Importez le PDF original Quadra transmis par votre cabinet comptable.");st.stop()
-    people,errors=parse(path)
+    people,errors=parse(text=raw)
+    del raw
 except Exception:
     st.error("Lecture impossible. Vérifiez le PDF original.");st.stop()
-finally:
-    if path and path.exists():path.unlink()
 if errors or not people or len(set(x[0] for x in people))!=1 or len(set(x[1] for x in people))!=1:
     st.error("Dossier ou période incohérents, ou lecture incomplète.");st.stop()
 if next(iter(people))[0] != subscribed_siret:
