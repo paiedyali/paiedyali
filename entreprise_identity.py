@@ -93,6 +93,7 @@ def resend(email,purpose):
         row=c.execute("SELECT id,verified_at FROM entreprise_accounts WHERE email=%s FOR UPDATE",(email,)).fetchone()
         if row and ((purpose=="verify" and not row["verified_at"]) or (purpose=="reset" and row["verified_at"])):
             return issue_token(c,row["id"],purpose)
+        logger.warning("Entreprise resend: ineligible; purpose=%s",purpose)
 
 def consume(token,purpose,new_password=None):
     if len(token)>100:
@@ -103,11 +104,17 @@ def consume(token,purpose,new_password=None):
             WHERE token_digest=%s AND purpose=%s AND used_at IS NULL AND expires_at>now()
             RETURNING account_id""",(digest(token),purpose)).fetchone()
         if not row:
+            if purpose=="verify":
+                prior=c.execute("""SELECT a.verified_at FROM entreprise_email_tokens t JOIN entreprise_accounts a ON a.id=t.account_id WHERE t.token_digest=%s AND t.purpose=\'verify\' AND t.used_at IS NOT NULL AND t.expires_at>now()""",(digest(token),)).fetchone()
+                if prior and prior["verified_at"]:
+                    return True
+            logger.warning("Entreprise token: invalid or expired; purpose=%s",purpose)
             return False
         if purpose=="verify":
             c.execute("UPDATE entreprise_accounts SET verified_at=now() WHERE id=%s",(row["account_id"],))
         else:
             c.execute("UPDATE entreprise_accounts SET password_hash=%s WHERE id=%s",(hashed,row["account_id"]))
+        logger.warning("Entreprise token: consumed; purpose=%s",purpose)
         return True
 
 def login(email,password,password_ok):
@@ -115,12 +122,15 @@ def login(email,password,password_ok):
         return None
     with connect() as c:
         if not rate_limit(c,"login-global",150,900) or not rate_limit(c,"login:"+email,8,900):
+            logger.warning("Entreprise login: rate limited")
             return None
         account=c.execute("SELECT * FROM entreprise_accounts WHERE email=%s",(email,)).fetchone()
         dummy="00"*16+":"+"00"*32
         valid=password_ok(password,account["password_hash"] if account else dummy)
         if valid and account and account["verified_at"]:
+            logger.warning("Entreprise login: success")
             return account
+        logger.warning("Entreprise login: %s", "account absent" if not account else "password mismatch" if not valid else "email not verified")
 
 def identity_ui(st,base,password_ok):
     for purpose in ("verify","reset"):
@@ -136,7 +146,7 @@ def identity_ui(st,base,password_ok):
                     st.error(str(exc))
                     st.stop()
                 del st.query_params[purpose]
-                st.session_state["identity_notice"]="Opération réussie. Connectez-vous." if ok else "Lien invalide ou expiré."
+                st.session_state["identity_notice"]=("Adresse e-mail confirmée. Connectez-vous." if purpose=="verify" else "Mot de passe modifié. Connectez-vous avec le nouveau mot de passe.") if ok else "Lien invalide ou expiré. Demandez un nouveau lien si nécessaire."
                 st.session_state.pop("entreprise_identity",None)
                 st.rerun()
             st.stop()
@@ -154,7 +164,7 @@ def identity_ui(st,base,password_ok):
     with tab1:
         with st.form("identity-login"):
             email=st.text_input("E-mail").strip().lower()
-            pw=st.text_input("Mot de passe",type="password")
+            pw=st.text_input("Mot de passe",type="password",key="entreprise_login_password")
             submitted=st.form_submit_button("Se connecter")
         if submitted:
             account=login(email,pw,password_ok)
@@ -169,7 +179,7 @@ def identity_ui(st,base,password_ok):
             st.caption("Tous les bulletins doivent appartenir à ce SIREN. Plusieurs établissements sont acceptés dans la limite de l’effectif total souscrit.")
             company=st.text_input("Raison sociale").strip()
             plan=st.selectbox("Effectif total de l’entreprise",PLANS,format_func=lambda p:p.label+" salariés")
-            pw=st.text_input("Mot de passe (12 caractères minimum)",type="password")
+            pw=st.text_input("Mot de passe (12 caractères minimum)",type="password",key="entreprise_registration_password")
             if live:
                 st.markdown("[CGV](https://paiedyali.fr/cgv-entreprises.html) · [Confidentialité](https://paiedyali.fr/confidentialite-entreprises.html) · [Accord de sous-traitance RGPD](https://paiedyali.fr/accord-sous-traitance.html)")
             accepted=st.checkbox("J'accepte les CGV et l’accord de sous-traitance RGPD et confirme avoir pris connaissance de la politique de confidentialité." if live else "J'accepte de participer au test technique, sans paiement réel ni données de paie réelles.")
