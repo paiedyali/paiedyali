@@ -11,7 +11,8 @@ import streamlit as st
 from entreprise_catalogue import PLANS, PORTAL_CONFIGURATION, render_offer
 from entreprise_identity import connect, identity_ui
 from entreprise_schema import install_schema
-from entreprise_billing import billing_ui
+from entreprise_billing import billing_ui, require_key, tax_options
+from entreprise_catalogue import billing_catalogue
 
 def password_ok(password, encoded):
     try:
@@ -31,7 +32,8 @@ def valid_subscription(subscription, customer_id, siret, price_id):
     return len(items) == 1 and items[0].get("quantity") == 1 and items[0].get("price", {}).get("id") == price_id
 
 def require_subscription():
-    secret = os.getenv("ENTREPRISE_STRIPE_TEST_KEY", "")
+    live = os.getenv("ENTREPRISE_LIVE_ENABLED") == "1"
+    secret = os.getenv("ENTREPRISE_STRIPE_LIVE_KEY" if live else "ENTREPRISE_STRIPE_TEST_KEY", "")
     base = os.getenv("ENTREPRISE_BASE_URL", "").rstrip("/")
     try:
         accounts = json.loads(os.getenv("ENTREPRISE_PILOT_ACCOUNTS", "{}"))
@@ -39,7 +41,16 @@ def require_subscription():
             raise ValueError()
     except (ValueError, TypeError):
         accounts = {}
-    if not secret.startswith("sk_test_") or not base.startswith("https://"):
+    try:
+        require_key(secret,live)
+        if live:
+            if os.getenv("ENTREPRISE_COMMERCIAL_READY")!="1" or os.getenv("ENTREPRISE_SELF_SERVICE")!="1":
+                raise ValueError("Commercial gate closed")
+            billing_catalogue(True)
+            tax_options(secret,True)
+        if not base.startswith("https://"):
+            raise ValueError("Invalid base URL")
+    except Exception:
         render_offer(st)
         st.stop()
     if os.getenv("ENTREPRISE_SELF_SERVICE") == "1":
@@ -58,8 +69,8 @@ def require_subscription():
                 st.rerun()
             st.success("Adresse e-mail confirmée.")
             st.caption("SIRET : "+row["siret"])
-            if os.getenv("ENTREPRISE_TEST_BILLING") == "1":
-                return billing_ui(st,secret,base,row)
+            if live or os.getenv("ENTREPRISE_TEST_BILLING") == "1":
+                return billing_ui(st,secret,base,row,live=live)
             st.info("Inscription pilote validée. Le paiement autonome sera activé après validation du compteur de lancement.")
         except Exception as exc:
             logging.getLogger("entreprise.subscription").warning("Pilot failure type=%s",type(exc).__name__)
