@@ -25,6 +25,13 @@ from reportlab.pdfgen import canvas
 # UI
 # ------------------------------------------------------------
 st.set_page_config(page_title="Comprendre ma fiche de paie | Paiedyali", layout="wide")
+# Preview route only on the free integration pilot.
+if st.query_params.get("preview")=="entreprises-85f0b527":
+    from pathlib import Path
+    import streamlit.components.v1 as components
+    st.markdown("<style>[data-testid='stHeader']{display:none}[data-testid='stMainBlockContainer'],.block-container{padding:0!important;max-width:100%!important}</style>", unsafe_allow_html=True)
+    components.html(Path(__file__).with_name("preview_entreprises.html").read_text(encoding="utf-8"), height=3200, scrolling=True)
+    st.stop()
 # Pilot route isolated from existing employee payment and session state.
 if st.query_params.get("espace")=="entreprise":
     import runpy
