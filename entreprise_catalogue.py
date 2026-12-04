@@ -51,13 +51,13 @@ def plan_for_count(count):
 
 def render_offer(st):
     st.subheader("Pilotez vos charges de personnel")
-    st.write("À partir des bulletins PDF originaux Quadra de votre établissement, obtenez une synthèse des coûts employeur et des cotisations par organisme, ainsi que le détail par salarié.")
+    st.write("À partir des bulletins PDF originaux Quadra de vos établissements rattachés au même SIREN, obtenez une synthèse des coûts employeur et des cotisations par organisme, ainsi que le détail par salarié.")
     st.markdown("**Une analyse sans ressaisie, avec des rapports PDF et des exports CSV.**")
     st.caption("URSSAF · Retraite · Prévoyance · Mutuelle · Autres cotisations")
-    st.subheader("Un abonnement mensuel par SIRET")
+    st.subheader("Un abonnement mensuel par SIREN")
     st.table([{"Effectif": p.label+" salariés","Lancement HT/mois*": f"{p.launch} €","Tarif normal HT/mois": f"{p.normal} €"} for p in PLANS])
     st.caption("* Offre réservée aux 100 premiers abonnements éligibles, toutes tranches confondues, pendant six mois, sous réserve de disponibilité. Tarif normal ensuite. TVA applicable en sus.")
     st.write("Au-delà de 250 salariés : devis sur demande à contact@paiedyali.fr.")
-    st.write("Analyses illimitées dans la tranche souscrite, sans période d'essai. Résiliation à la fin de la période mensuelle payée.")
+    st.write("Analyses illimitées dans la tranche d’effectif total souscrite, sans période d'essai. Résiliation à la fin de la période mensuelle payée.")
     st.info("Version pilote : ouverture commerciale et inscription publique non disponibles à ce stade.")
     st.caption("Les synthèses sont établies à partir des bulletins importés. Elles ne remplacent pas les états de règlement des organismes ni un audit juridique de la paie. Seuls les PDF Quadra originaux sont acceptés dans cette version.")
