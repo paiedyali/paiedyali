@@ -1,4 +1,4 @@
-"""Durable promotional checkout reservations. Test mode only.
+"""Durable promotional checkout reservations. Separate test and live schemas.
 Never release a slot based solely on elapsed time; Stripe must confirm expiry.
 """
 import uuid
@@ -35,17 +35,28 @@ def record_checkout(c, attempt_id, checkout_id):
         c.execute("UPDATE entreprise_promo_slots SET checkout_id=%s WHERE siret=%s AND state='reserved'", (checkout_id,row["siret"]))
     return row
 
-def checkout_transition(session,live=False):
+def checkout_transition(session,live=False,subscription=None):
     if session.get("livemode") is not live or session.get("mode") != "subscription":
         return None
     if session.get("status") == "complete" and session.get("payment_status") == "paid" and session.get("subscription"):
         return "paid"
     if session.get("status") == "expired" and session.get("payment_status") == "unpaid" and not session.get("subscription"):
         return "expired"
+    # A completed asynchronous checkout may remain unpaid indefinitely.
+    # Release only after Stripe confirms the initial subscription expired
+    # without payment; never release on a transient SEPA failure.
+    if (session.get("status")=="complete" and session.get("payment_status")=="unpaid"
+        and subscription and subscription.get("id")==session.get("subscription")
+        and subscription.get("customer")==session.get("customer")
+        and subscription.get("livemode") is live
+        and subscription.get("status")=="incomplete_expired"):
+        invoice=subscription.get("latest_invoice") or {}
+        if isinstance(invoice,dict) and invoice.get("status")=="void" and invoice.get("amount_paid")==0:
+            return "expired"
     return None
 
-def reconcile_checkout(c, attempt_id, session,live=False):
-    state = checkout_transition(session,live=live)
+def reconcile_checkout(c, attempt_id, session,live=False,subscription=None):
+    state = checkout_transition(session,live=live,subscription=subscription)
     if not state:
         return False
     c.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK_ID,))
