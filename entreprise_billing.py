@@ -96,8 +96,11 @@ def refresh_open(secret,siret=None,live=False):
             rows=c.execute("SELECT * FROM entreprise_checkout_attempts WHERE state='open' AND promo AND created_at<now()-interval '30 minutes' ORDER BY created_at LIMIT 100").fetchall()
     for a in rows:
         session=stripe.checkout.Session.retrieve(a["checkout_id"],api_key=secret)
+        sub=None
+        if session.get("status")=="complete" and session.get("payment_status")=="unpaid" and session.get("subscription"):
+            sub=stripe.Subscription.retrieve(session["subscription"],api_key=secret,expand=["latest_invoice"])
         with connect() as c:
-            reconcile_checkout(c,a["id"],session,live=live)
+            reconcile_checkout(c,a["id"],session,live=live,subscription=sub)
 
 def begin_checkout(secret,base,row,plan,customer,live=False):
     require_key(secret,live)
