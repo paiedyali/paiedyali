@@ -1,5 +1,7 @@
-"""Catalogue pilote: no secret keys or live Stripe IDs."""
+"""Separate test and live catalogues; no secret keys."""
 from dataclasses import dataclass
+import os
+import json
 
 @dataclass(frozen=True)
 class Plan:
@@ -20,6 +22,27 @@ PLANS = (
 PROMO_LIMIT = 100
 PROMO_MONTHS = 6
 PORTAL_CONFIGURATION = "bpc_1UiGdZLgH9EKc9DH2iOeSuC8"
+
+# Public Stripe object identifiers, not API credentials.
+LIVE_CATALOGUE = {"10":{"price":"price_1Uix92LpGYqpYb7gTkIHYFnI","coupon":"pd_lancement_6m_10"},"25":{"price":"price_1Uix9CLpGYqpYb7gik85qUIc","coupon":"pd_lancement_6m_25"},"50":{"price":"price_1Uix9FLpGYqpYb7gFh4Dnp9r","coupon":"pd_lancement_6m_50"},"100":{"price":"price_1Uix9HLpGYqpYb7g3sdj7Roz","coupon":"pd_lancement_6m_100"},"250":{"price":"price_1Uix9KLpGYqpYb7gewzr4cbt","coupon":"pd_lancement_6m_250"}}
+LIVE_PORTAL = "bpc_1UixDPLpGYqpYb7gAoRmxoUU"
+
+def billing_catalogue(live=False):
+    if not live:
+        return PLANS, PORTAL_CONFIGURATION
+    config=json.loads(os.environ["ENTREPRISE_LIVE_CATALOGUE"]) if "ENTREPRISE_LIVE_CATALOGUE" in os.environ else LIVE_CATALOGUE
+    plans=[]
+    for p in PLANS:
+        ids=config[str(p.maximum)]
+        if not ids["price"].startswith("price_") or not ids["coupon"]:
+            raise ValueError("Invalid live catalogue")
+        plans.append(Plan(p.label,p.maximum,p.normal,p.launch,ids["price"],ids["coupon"]))
+    if len({p.price for p in plans})!=len(plans) or len({p.coupon for p in plans})!=len(plans):
+        raise ValueError("Duplicate live catalogue IDs")
+    portal=os.environ.get("ENTREPRISE_LIVE_PORTAL", LIVE_PORTAL)
+    if not portal.startswith("bpc_"):
+        raise ValueError("Invalid live portal")
+    return tuple(plans),portal
 
 def plan_for_count(count):
     if type(count) is not int or count < 1:
