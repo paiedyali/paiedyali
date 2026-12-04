@@ -16,10 +16,14 @@ from entreprise_catalogue import PLANS
 
 logger = logging.getLogger("entreprise.identity")
 TERMS_VERSION = "pilote-2026-12"
+LIVE_TERMS_VERSION = "commercial-2026-12"
 EMAIL_RE = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
 
 def connect():
-    return psycopg.connect(os.environ["ENTREPRISE_DATABASE_URL"], row_factory=dict_row, connect_timeout=5)
+    live=os.getenv("ENTREPRISE_LIVE_ENABLED")=="1"
+    # A separate schema on the same database keeps pilot accounts and slots isolated.
+    return psycopg.connect(os.environ["ENTREPRISE_DATABASE_URL"], row_factory=dict_row, connect_timeout=5,
+                           options="-c search_path=entreprise_live" if live else "-c search_path=public")
 
 def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
@@ -76,7 +80,7 @@ def register(email,siret,company,password,maximum):
             return None
         row=c.execute("""INSERT INTO entreprise_accounts(id,email,siret,company_name,password_hash,plan_max,terms_version)
             VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id""",
-            (uuid.uuid4(),email,siret,company,hashed,maximum,TERMS_VERSION)).fetchone()
+            (uuid.uuid4(),email,siret,company,hashed,maximum,LIVE_TERMS_VERSION if os.getenv("ENTREPRISE_LIVE_ENABLED")=="1" else TERMS_VERSION)).fetchone()
         if row:
             logger.warning("Entreprise registration: account created")
             return issue_token(c,row["id"],"verify")
@@ -145,7 +149,8 @@ def identity_ui(st,base,password_ok):
         if row and row["verified_at"] and secrets.compare_digest(row["password_hash"],identity["hash"]):
             return row
         st.session_state.pop("entreprise_identity",None)
-    tab1,tab2,tab3=st.tabs(["Connexion","Créer un compte pilote","Lien de confirmation / mot de passe"])
+    live=os.getenv("ENTREPRISE_LIVE_ENABLED")=="1"
+    tab1,tab2,tab3=st.tabs(["Connexion","Créer un compte" if live else "Créer un compte pilote","Lien de confirmation / mot de passe"])
     with tab1:
         with st.form("identity-login"):
             email=st.text_input("E-mail").strip().lower()
@@ -164,8 +169,10 @@ def identity_ui(st,base,password_ok):
             company=st.text_input("Raison sociale").strip()
             plan=st.selectbox("Effectif",PLANS,format_func=lambda p:p.label+" salariés")
             pw=st.text_input("Mot de passe (12 caractères minimum)",type="password")
-            accepted=st.checkbox("J'accepte de participer au test technique, sans paiement réel ni données de paie réelles.")
-            submitted=st.form_submit_button("Créer mon compte test")
+            if live:
+                st.markdown("[CGV](https://paiedyali.fr/cgv-entreprises.html) · [Confidentialité](https://paiedyali.fr/confidentialite-entreprises.html)")
+            accepted=st.checkbox("J'accepte les CGV et confirme avoir pris connaissance de la politique de confidentialité." if live else "J'accepte de participer au test technique, sans paiement réel ni données de paie réelles.")
+            submitted=st.form_submit_button("Créer mon compte" if live else "Créer mon compte test")
         if submitted:
             if not accepted: st.error("Confirmez votre participation au pilote.")
             else:
