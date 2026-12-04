@@ -72,3 +72,10 @@ class BillingTests(unittest.TestCase):
         sub["latest_invoice"]["amount_paid"]=0
         sub["customer"]="wrong"
         self.assertIsNone(checkout_transition(session,live=True,subscription=sub))
+
+    def test_checkout_vat_id_optional(self):
+        from entreprise_billing import checkout_customer_options
+        opts=checkout_customer_options()
+        self.assertFalse(opts["tax_id_collection"]["enabled"])
+        self.assertEqual(opts["billing_address_collection"],"required")
+        self.assertEqual(opts["customer_update"]["address"],"auto")
