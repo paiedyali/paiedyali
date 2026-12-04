@@ -58,3 +58,17 @@ class BillingTests(unittest.TestCase):
                 retrieve.return_value["percentage"]=10
                 with self.assertRaises(ValueError):
                     tax_options("rk_live_example",True)
+
+    def test_async_sepa_reservation(self):
+        session={"livemode":True,"mode":"subscription","status":"complete","payment_status":"unpaid","subscription":"sub_live","customer":"cus_live"}
+        sub={"id":"sub_live","customer":"cus_live","livemode":True,"status":"incomplete","latest_invoice":{"status":"open","amount_paid":0}}
+        self.assertIsNone(checkout_transition(session,live=True,subscription=sub))
+        sub["status"]="incomplete_expired"
+        self.assertIsNone(checkout_transition(session,live=True,subscription=sub))
+        sub["latest_invoice"]["status"]="void"
+        self.assertEqual(checkout_transition(session,live=True,subscription=sub),"expired")
+        sub["latest_invoice"]["amount_paid"]=100
+        self.assertIsNone(checkout_transition(session,live=True,subscription=sub))
+        sub["latest_invoice"]["amount_paid"]=0
+        sub["customer"]="wrong"
+        self.assertIsNone(checkout_transition(session,live=True,subscription=sub))
