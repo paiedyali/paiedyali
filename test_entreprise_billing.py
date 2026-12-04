@@ -1,5 +1,6 @@
 import unittest
-from entreprise_billing import paid_access,test_key
+from entreprise_billing import paid_access,test_key,require_key,tax_options
+from unittest.mock import patch
 from entreprise_promo import checkout_transition
 from copy import deepcopy
 
@@ -32,3 +33,28 @@ class BillingTests(unittest.TestCase):
         self.assertEqual(checkout_transition(s),"expired")
         s["livemode"]=True
         self.assertIsNone(checkout_transition(s))
+
+    def test_live_gate(self):
+        with patch.dict("os.environ",{"ENTREPRISE_LIVE_ENABLED":"0"}):
+            with self.assertRaises(ValueError):
+                require_key("sk_live_example",True)
+        with patch.dict("os.environ",{"ENTREPRISE_LIVE_ENABLED":"1"}):
+            require_key("rk_live_example",True)
+            with self.assertRaises(ValueError):
+                require_key("sk_test_example",True)
+
+    def test_live_paid_access_isolated(self):
+        self.s["livemode"]=True
+        self.s["latest_invoice"].update(livemode=True,customer_address={"country":"FR"})
+        self.assertTrue(paid_access(self.s,"cus_test","123","price_test",now=1000,live=True))
+        self.assertFalse(self.access(self.s))
+        self.s["latest_invoice"]["customer_address"]["country"]="BE"
+        self.assertFalse(paid_access(self.s,"cus_test","123","price_test",now=1000,live=True))
+
+    def test_fixed_vat(self):
+        with patch.dict("os.environ",{"ENTREPRISE_LIVE_TAX_RATE":"txr_example"}):
+            with patch("entreprise_billing.stripe.TaxRate.retrieve",return_value={"id":"txr_example","livemode":True,"active":True,"percentage":20,"inclusive":False,"country":"FR"}) as retrieve:
+                self.assertEqual(tax_options("rk_live_example",True),{"line_item":{"tax_rates":["txr_example"]}})
+                retrieve.return_value["percentage"]=10
+                with self.assertRaises(ValueError):
+                    tax_options("rk_live_example",True)
