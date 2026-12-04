@@ -5,7 +5,7 @@ from collections import defaultdict
 import streamlit as st
 from reduction_2026 import observed_t1_rate, estimate_standard_split
 st.title("PaieDyali Entreprise")
-st.caption("Pilote Quadra — accès réservé. Analyse des bulletins PDF originaux, sans saisie manuelle.")
+st.caption("Quadra et Silae — accès réservé. Analyse des bulletins PDF originaux, sans saisie manuelle.")
 from entreprise_subscription import require_subscription
 subscribed_siret, max_employees = require_subscription()
 st.info("Importez les bulletins d'un même établissement et d'un même mois. Le rapport couvre uniquement les bulletins importés. Les montants par organisme sont indicatifs et ne constituent pas un état de règlement.")
@@ -467,7 +467,7 @@ def parse(path):
         q["groups"]=dict(groups)
         q["delta"]=None if q["pat"] is None else sum(x[1] for x in groups.values())-q["pat"]
     return found,errors
-uploaded=st.file_uploader("Importer les bulletins PDF originaux Quadra",type="pdf")
+uploaded=st.file_uploader("Importer les bulletins PDF originaux Quadra ou Silae",type="pdf")
 if uploaded is None:st.stop()
 if uploaded.size>15*1024*1024:st.error("PDF trop volumineux");st.stop()
 path=None
@@ -475,9 +475,15 @@ try:
     with tempfile.NamedTemporaryFile(suffix=".pdf",delete=False) as t:
         path=Path(t.name);t.write(uploaded.getvalue())
     raw=subprocess.check_output(["pdftotext","-layout",str(path),"-"],timeout=30).decode("utf8")
-    if "##BULLETIN##" in raw or ("A déduire" in raw and "Charges patronales" in raw and "BULLETIN DE SALAIRE" in raw) or not ("Montant salarial" in raw and "Mt patronal" in raw):
-        st.error("Importez le PDF original Quadra transmis par votre cabinet comptable.");st.stop()
-    people,errors=parse(path)
+    from entreprise_formats import detect_format
+    software=detect_format(raw)
+    if software=="Silae":
+        from silae import parse_text
+        people,errors=parse_text(raw)
+    elif software=="Quadra":
+        people,errors=parse(path)
+    else:
+        st.error("Format non reconnu ou dossier mixte. Importez un PDF original Quadra ou Silae.");st.stop()
 except Exception:
     st.error("Lecture impossible. Vérifiez le PDF original.");st.stop()
 finally:
@@ -488,6 +494,7 @@ if next(iter(people))[0] != subscribed_siret:
     st.error("Le SIRET du dossier ne correspond pas à votre abonnement.");st.stop()
 if len({key[2] for key in people}) > max_employees:
     st.error("L'effectif importé dépasse la tranche de votre abonnement. Contactez le support.");st.stop()
+st.caption("Format détecté : "+software)
 st.caption(f"Périmètre : {len(people)} salarié(s) identifié(s) dans les bulletins importés.")
 CATEGORIES=["URSSAF","RETRAITE","PREVOYANCE","MUTUELLE","AUTRES"]
 LABELS={"URSSAF":"URSSAF","RETRAITE":"Retraite","PREVOYANCE":"Prévoyance","MUTUELLE":"Mutuelle","AUTRES":"Autres"}
@@ -815,8 +822,8 @@ if pdf_allowed:
         })
     try:
         pdf_bytes=make_report(next(iter(people))[0],next(iter(people))[1],
-                              pdf_employees,estimated=estimated_collector or collector_uncertain,
-                              provisional=has_unknown or collector_uncertain or ambiguous_collector,
+                              pdf_employees,estimated=estimated_collector or collector_uncertain or software=="Silae",
+                              provisional=has_unknown or collector_uncertain or ambiguous_collector or software=="Silae",
                               company_name=next(iter(people.values())).get("company"))
         st.download_button("Télécharger le rapport PDF",data=pdf_bytes,
                            file_name="paiedyali_rapport_entreprise.pdf",
