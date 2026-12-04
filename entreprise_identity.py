@@ -170,11 +170,11 @@ def identity_ui(st,base,password_ok):
             plan=st.selectbox("Effectif",PLANS,format_func=lambda p:p.label+" salariés")
             pw=st.text_input("Mot de passe (12 caractères minimum)",type="password")
             if live:
-                st.markdown("[CGV](https://paiedyali.fr/cgv-entreprises.html) · [Confidentialité](https://paiedyali.fr/confidentialite-entreprises.html)")
-            accepted=st.checkbox("J'accepte les CGV et confirme avoir pris connaissance de la politique de confidentialité." if live else "J'accepte de participer au test technique, sans paiement réel ni données de paie réelles.")
+                st.markdown("[CGV](https://paiedyali.fr/cgv-entreprises.html) · [Confidentialité](https://paiedyali.fr/confidentialite-entreprises.html) · [Accord de sous-traitance RGPD](https://paiedyali.fr/accord-sous-traitance.html)")
+            accepted=st.checkbox("J'accepte les CGV et l’accord de sous-traitance RGPD et confirme avoir pris connaissance de la politique de confidentialité." if live else "J'accepte de participer au test technique, sans paiement réel ni données de paie réelles.")
             submitted=st.form_submit_button("Créer mon compte" if live else "Créer mon compte test")
         if submitted:
-            if not accepted: st.error("Confirmez votre participation au pilote.")
+            if not accepted: st.error("Veuillez accepter les documents contractuels." if live else "Confirmez votre participation au pilote.")
             else:
                 try:
                     token=register(email,siret,company,pw,plan.maximum)
