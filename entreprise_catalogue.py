@@ -1,5 +1,7 @@
 """Catalogue pilote: no secret keys or live Stripe IDs."""
 from dataclasses import dataclass
+import os
+import json
 
 @dataclass(frozen=True)
 class Plan:
@@ -20,6 +22,23 @@ PLANS = (
 PROMO_LIMIT = 100
 PROMO_MONTHS = 6
 PORTAL_CONFIGURATION = "bpc_1UiGdZLgH9EKc9DH2iOeSuC8"
+
+def billing_catalogue(live=False):
+    if not live:
+        return PLANS, PORTAL_CONFIGURATION
+    config=json.loads(os.environ["ENTREPRISE_LIVE_CATALOGUE"])
+    plans=[]
+    for p in PLANS:
+        ids=config[str(p.maximum)]
+        if not ids["price"].startswith("price_") or not ids["coupon"]:
+            raise ValueError("Invalid live catalogue")
+        plans.append(Plan(p.label,p.maximum,p.normal,p.launch,ids["price"],ids["coupon"]))
+    if len({p.price for p in plans})!=len(plans) or len({p.coupon for p in plans})!=len(plans):
+        raise ValueError("Duplicate live catalogue IDs")
+    portal=os.environ["ENTREPRISE_LIVE_PORTAL"]
+    if not portal.startswith("bpc_"):
+        raise ValueError("Invalid live portal")
+    return tuple(plans),portal
 
 def plan_for_count(count):
     if type(count) is not int or count < 1:
