@@ -1,11 +1,13 @@
 """Schema for the self-service pilot. Apply only to the dedicated Entreprise database.
 No payroll documents or card details are stored here.
 """
+import os
+
 CREATE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS entreprise_accounts (
     id UUID PRIMARY KEY,
     email TEXT NOT NULL UNIQUE CHECK(email = lower(email)),
-    siret VARCHAR(14) NOT NULL UNIQUE CHECK(siret ~ '^[0-9]{14}$'),
+    siren VARCHAR(9) NOT NULL UNIQUE CHECK(siren ~ '^[0-9]{9}$'),
     company_name TEXT NOT NULL,
     password_hash TEXT NOT NULL,
     plan_max INTEGER NOT NULL CHECK(plan_max IN (10,25,50,100,250)),
@@ -23,14 +25,14 @@ CREATE TABLE IF NOT EXISTS entreprise_email_tokens (
     used_at TIMESTAMPTZ
 );
 CREATE TABLE IF NOT EXISTS entreprise_promo_slots (
-    siret VARCHAR(14) PRIMARY KEY,
+    siren VARCHAR(9) PRIMARY KEY,
     checkout_id TEXT UNIQUE,
     state TEXT NOT NULL CHECK(state IN ('reserved','redeemed')),
     reserved_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS entreprise_checkout_attempts (
     id UUID PRIMARY KEY,
-    siret VARCHAR(14) NOT NULL REFERENCES entreprise_accounts(siret),
+    siren VARCHAR(9) NOT NULL REFERENCES entreprise_accounts(siren),
     customer_id TEXT NOT NULL,
     price_id TEXT NOT NULL,
     promo BOOLEAN NOT NULL,
@@ -39,7 +41,7 @@ CREATE TABLE IF NOT EXISTS entreprise_checkout_attempts (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS entreprise_one_pending_checkout
-ON entreprise_checkout_attempts(siret) WHERE state IN ('pending','open');
+ON entreprise_checkout_attempts(siren) WHERE state IN ('pending','open');
 CREATE TABLE IF NOT EXISTS entreprise_stripe_events (
     event_id TEXT PRIMARY KEY,
     processed_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -52,4 +54,7 @@ CREATE TABLE IF NOT EXISTS entreprise_auth_limits (
 """
 def install_schema(connection):
     with connection.transaction():
+        schema = "entreprise_siren_live" if os.getenv("ENTREPRISE_LIVE_ENABLED")=="1" else "entreprise_siren_test"
+        connection.execute("CREATE SCHEMA IF NOT EXISTS "+schema)
+        connection.execute("SET LOCAL search_path TO "+schema)
         connection.execute(CREATE_SCHEMA)

@@ -1,8 +1,9 @@
-"""Self-service billing in Stripe test mode. No live payment credentials accepted."""
+"""Self-service billing; explicit isolated live configuration required."""
 import logging
+import os
 import time
 import stripe
-from entreprise_catalogue import PLANS, PORTAL_CONFIGURATION
+from entreprise_catalogue import PLANS, PORTAL_CONFIGURATION, billing_catalogue
 from entreprise_identity import connect
 from entreprise_promo import reserve_checkout, record_checkout, reconcile_checkout
 
@@ -13,12 +14,31 @@ def test_key(secret):
     if not secret.startswith("sk_test_"):
         raise ValueError("Test key required")
 
-def paid_access(s, customer, siret, price, now=None):
+def require_key(secret,live=False):
+    if live:
+        if os.getenv("ENTREPRISE_LIVE_ENABLED")!="1" or not secret.startswith(("sk_live_","rk_live_")):
+            raise ValueError("Live billing disabled")
+    else:
+        test_key(secret)
+
+def tax_options(secret,live=False):
+    if not live:
+        return {"line_item":{}}
+    rate=stripe.TaxRate.retrieve(os.environ.get("ENTREPRISE_LIVE_TAX_RATE","txr_1UitkpLpGYqpYb7go6spSxPS"),api_key=secret)
+    if not (rate.get("livemode") is True and rate.get("active") is True
+            and rate.get("percentage")==20 and rate.get("inclusive") is False
+            and rate.get("country")=="FR"):
+        raise ValueError("Invalid French VAT rate")
+    return {"line_item":{"tax_rates":[rate["id"]]}}
+
+def paid_access(s, customer, siren, price, now=None, live=False):
     now = time.time() if now is None else now
     items = s.get("items",{}).get("data",[])
     invoice = s.get("latest_invoice") or {}
-    return (s.get("livemode") is False and s.get("status") == "active"
-        and s.get("customer") == customer and s.get("metadata",{}).get("siret") == siret
+    if live and (not isinstance(invoice,dict) or invoice.get("livemode") is not True or (invoice.get("customer_address") or {}).get("country")!="FR"):
+        return False
+    return (s.get("livemode") is live and s.get("status") == "active"
+        and s.get("customer") == customer and s.get("metadata",{}).get("siren") == siren
         and len(items)==1 and items[0].get("quantity")==1
         and items[0].get("price",{}).get("id")==price
         and (s.get("current_period_end") or 0)>now
@@ -27,26 +47,26 @@ def paid_access(s, customer, siret, price, now=None):
         and invoice.get("paid") is True and invoice.get("amount_paid",0)>0
         and invoice.get("customer")==customer and invoice.get("subscription")==s.get("id"))
 
-def check_price(secret,plan):
+def check_price(secret,plan,live=False):
     p=stripe.Price.retrieve(plan.price,api_key=secret)
     recurring=p.get("recurring") or {}
-    if not (p.get("livemode") is False and p.get("active") and p.get("currency")=="eur"
+    if not (p.get("livemode") is live and p.get("active") and p.get("currency")=="eur"
             and p.get("unit_amount")==plan.normal*100 and p.get("tax_behavior")=="exclusive"
             and recurring.get("interval")=="month" and recurring.get("interval_count")==1):
-        raise ValueError("Invalid test price")
+        raise ValueError("Invalid price")
     return p
 
-def check_coupon(secret,plan,product):
-    c=stripe.Coupon.retrieve(plan.coupon,api_key=secret)
-    if not (c.get("livemode") is False and c.get("valid") and c.get("currency")=="eur"
+def check_coupon(secret,plan,product,live=False):
+    c=stripe.Coupon.retrieve(plan.coupon,api_key=secret,expand=["applies_to"])
+    if not (c.get("livemode") is live and c.get("valid") and c.get("currency")=="eur"
             and c.get("amount_off")==(plan.normal-plan.launch)*100
             and c.get("duration")=="repeating" and c.get("duration_in_months")==6):
         raise ValueError("Invalid launch coupon")
     products=(c.get("applies_to") or {}).get("products") or []
-    if products and product not in products:
+    if (live or products) and product not in products:
         raise ValueError("Coupon product mismatch")
 
-def customer_for(secret,row):
+def customer_for(secret,row,live=False):
     # Lock account through customer creation. A stable idempotency key prevents
     # duplicates on retry; never recreate an already linked customer.
     with connect() as c:
@@ -56,10 +76,10 @@ def customer_for(secret,row):
         if a["customer_id"]:
             return a["customer_id"]
         obj=stripe.Customer.create(api_key=secret,email=a["email"],name=a["company_name"],
-            metadata={"siret":a["siret"],"account_id":str(a["id"])},
-            idempotency_key="pd-ent-customer-"+str(a["id"]))
-        if obj.get("livemode") is not False:
-            raise ValueError("Unexpected live customer")
+            metadata={"siren":a["siren"],"account_id":str(a["id"])},
+            idempotency_key="pd-ent-customer-"+("live-" if live else "")+str(a["id"]))
+        if obj.get("livemode") is not live:
+            raise ValueError("Unexpected customer mode")
         c.execute("UPDATE entreprise_accounts SET customer_id=%s WHERE id=%s",(obj.id,a["id"]))
         return obj.id
 
@@ -67,81 +87,87 @@ def subscriptions(secret,customer):
     return list(stripe.Subscription.list(api_key=secret,customer=customer,status="all",
         limit=100,expand=["data.latest_invoice"]).auto_paging_iter())
 
-def refresh_open(secret,siret=None):
+def refresh_open(secret,siren=None,live=False):
     # Reconcile other users' expired slots too, without exposing their data.
     with connect() as c:
-        if siret:
-            rows=c.execute("SELECT * FROM entreprise_checkout_attempts WHERE state='open' AND siret=%s",(siret,)).fetchall()
+        if siren:
+            rows=c.execute("SELECT * FROM entreprise_checkout_attempts WHERE state='open' AND siren=%s",(siren,)).fetchall()
         else:
             rows=c.execute("SELECT * FROM entreprise_checkout_attempts WHERE state='open' AND promo AND created_at<now()-interval '30 minutes' ORDER BY created_at LIMIT 100").fetchall()
     for a in rows:
         session=stripe.checkout.Session.retrieve(a["checkout_id"],api_key=secret)
+        sub=None
+        if session.get("status")=="complete" and session.get("payment_status")=="unpaid" and session.get("subscription"):
+            sub=stripe.Subscription.retrieve(session["subscription"],api_key=secret,expand=["latest_invoice"])
         with connect() as c:
-            reconcile_checkout(c,a["id"],session)
+            reconcile_checkout(c,a["id"],session,live=live,subscription=sub)
 
-def begin_checkout(secret,base,row,plan,customer):
-    test_key(secret)
-    p=check_price(secret,plan)
-    refresh_open(secret,row["siret"])
-    refresh_open(secret)
+def begin_checkout(secret,base,row,plan,customer,live=False):
+    require_key(secret,live)
+    p=check_price(secret,plan,live)
+    tax=tax_options(secret,live)
+    refresh_open(secret,row["siren"],live)
+    refresh_open(secret,live=live)
     with connect() as c:
         # Serialize the subscription check with new reservations for this account.
         c.execute("SELECT id FROM entreprise_accounts WHERE id=%s FOR UPDATE",(row["id"],))
         if any(s.get("status") in BLOCKING for s in subscriptions(secret,customer)):
             raise ValueError("Existing subscription")
-        attempt=reserve_checkout(c,row["siret"],customer,plan.price)
+        attempt=reserve_checkout(c,row["siren"],customer,plan.price)
     if attempt["checkout_id"]:
         session=stripe.checkout.Session.retrieve(attempt["checkout_id"],api_key=secret)
-        if session.get("status")=="open" and session.get("customer")==customer:
+        if session.get("status")=="open" and session.get("customer")==customer and session.get("livemode") is live:
             return session
         raise ValueError("Refresh checkout")
     # Stripe idempotency keys are retained at least 24 hours. An uncertain old
     # request is deliberately blocked rather than risking a second subscription.
     if time.time()-attempt["created_at"].timestamp()>20*3600:
         raise ValueError("Pending checkout requires support")
-    metadata={"siret":row["siret"],"attempt_id":str(attempt["id"]),"price_id":plan.price}
+    metadata={"siren":row["siren"],"attempt_id":str(attempt["id"]),"price_id":plan.price}
     opts={}
     if attempt["promo"]:
-        check_coupon(secret,plan,p.get("product"))
+        check_coupon(secret,plan,p.get("product"),live)
         opts["discounts"]=[{"coupon":plan.coupon}]
     session=stripe.checkout.Session.create(api_key=secret,customer=customer,mode="subscription",
-        line_items=[{"price":plan.price,"quantity":1}],metadata=metadata,
+        line_items=[{"price":plan.price,"quantity":1,**tax["line_item"]}],metadata=metadata,
         subscription_data={"metadata":metadata},
-        automatic_tax={"enabled":True},billing_address_collection="required",
+        automatic_tax={"enabled":not live},billing_address_collection="required",
         customer_update={"address":"auto","name":"auto"},tax_id_collection={"enabled":True},
-        payment_method_types=["card"],success_url=base+"/?espace=entreprise",
+        payment_method_types=["card","sepa_debit"] if live else ["card"],success_url=base+"/?espace=entreprise",
         cancel_url=base+"/?espace=entreprise",
         idempotency_key="pd-ent-checkout-"+str(attempt["id"]),**opts)
-    if session.get("livemode") is not False or session.get("customer")!=customer:
+    if session.get("livemode") is not live or session.get("customer")!=customer:
         raise ValueError("Unexpected checkout")
     with connect() as c:
         record_checkout(c,attempt["id"],session.id)
     return session
 
-def billing_ui(st,secret,base,row):
-    test_key(secret)
-    plan=next(p for p in PLANS if p.maximum==row["plan_max"])
-    st.caption("Mode test Stripe — aucun débit réel.")
+def billing_ui(st,secret,base,row,live=False):
+    require_key(secret,live)
+    plans,portal_configuration=billing_catalogue(live)
+    plan=next(p for p in plans if p.maximum==row["plan_max"])
+    if not live:
+        st.caption("Mode test Stripe — aucun débit réel.")
     st.write(f"Formule : {plan.label} salariés · {plan.normal} € HT/mois")
-    customer=customer_for(secret,row)
-    refresh_open(secret,row["siret"])
+    customer=customer_for(secret,row,live)
+    refresh_open(secret,row["siren"],live)
     subs=subscriptions(secret,customer)
-    active=any(paid_access(s,customer,row["siret"],plan.price) for s in subs)
+    active=any(paid_access(s,customer,row["siren"],plan.price,live=live) for s in subs)
     if any(s.get("status") in BLOCKING for s in subs):
-        if st.button("Gérer mon abonnement test"):
+        if st.button("Gérer mon abonnement" if live else "Gérer mon abonnement test"):
             portal=stripe.billing_portal.Session.create(api_key=secret,customer=customer,
-                configuration=PORTAL_CONFIGURATION,return_url=base+"/?espace=entreprise")
+                configuration=portal_configuration,return_url=base+"/?espace=entreprise")
             st.link_button("Ouvrir le portail Stripe",portal.url)
         if active:
-            st.success("Abonnement test actif. Utilisez uniquement des bulletins anonymisés.")
-            return row["siret"],plan.maximum
+            st.success("Abonnement actif." if live else "Abonnement test actif. Utilisez uniquement des bulletins anonymisés.")
+            return row["siren"],plan.maximum
         st.warning("Abonnement non réglé ou en cours de validation. Accès aux analyses bloqué.")
         st.stop()
     st.info(f"Offre de lancement, si une place est disponible : {plan.launch} € HT/mois pendant 6 mois, puis {plan.normal} € HT/mois. TVA en sus.")
-    if st.button("Souscrire en mode test",type="primary"):
-        session=begin_checkout(secret,base,row,plan,customer)
+    if st.button("Souscrire" if live else "Souscrire en mode test",type="primary"):
+        session=begin_checkout(secret,base,row,plan,customer,live)
         if session.get("status")=="open" and session.get("url"):
-            st.link_button("Continuer vers le paiement test",session.url)
+            st.link_button("Continuer vers le paiement" if live else "Continuer vers le paiement test",session.url)
         else:
             st.info("Actualisez votre espace pour vérifier le paiement.")
     st.stop()

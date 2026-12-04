@@ -353,3 +353,23 @@ class RegressionSemantics(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
+
+class SirenScopeTests(unittest.TestCase):
+    def test_scope(self):
+        node=next(n for n in TREE.body if isinstance(n,ast.FunctionDef) and n.name=="validate_scope")
+        ns={"re":re}
+        exec(compile(ast.Module(body=[node],type_ignores=[]),str(APP),"exec"),ns)
+        check=ns["validate_scope"]
+        a=("93997360800010","Novembre 2026","1")
+        b=("93997360800028","Novembre 2026","1")
+        other=("49256889400017","Novembre 2026","2")
+        self.assertIsNone(check({a:{}},[],"939973608",1))
+        self.assertIsNone(check({b:{}},[],"939973608",1))
+        self.assertIsNone(check({a:{},b:{}},[],"939973608",2))
+        self.assertIn("effectif",check({a:{},b:{}},[],"939973608",1))
+        self.assertIn("SIREN",check({a:{},other:{}},[],"939973608",10))
+        self.assertIn("SIREN",check({other:{}},[],"939973608",10))
+        self.assertIsNotNone(check({},[],"939973608",10))
+        self.assertIsNotNone(check({a:{}},["page illisible"],"939973608",10))
+        self.assertIsNotNone(check({a:{},(b[0],"Octobre 2026",b[2]):{}},[],"939973608",10))
