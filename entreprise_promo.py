@@ -35,8 +35,8 @@ def record_checkout(c, attempt_id, checkout_id):
         c.execute("UPDATE entreprise_promo_slots SET checkout_id=%s WHERE siret=%s AND state='reserved'", (checkout_id,row["siret"]))
     return row
 
-def checkout_transition(session):
-    if session.get("livemode") is not False or session.get("mode") != "subscription":
+def checkout_transition(session,live=False):
+    if session.get("livemode") is not live or session.get("mode") != "subscription":
         return None
     if session.get("status") == "complete" and session.get("payment_status") == "paid" and session.get("subscription"):
         return "paid"
@@ -44,8 +44,8 @@ def checkout_transition(session):
         return "expired"
     return None
 
-def reconcile_checkout(c, attempt_id, session):
-    state = checkout_transition(session)
+def reconcile_checkout(c, attempt_id, session,live=False):
+    state = checkout_transition(session,live=live)
     if not state:
         return False
     c.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK_ID,))
