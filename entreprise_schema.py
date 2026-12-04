@@ -1,6 +1,8 @@
 """Schema for the self-service pilot. Apply only to the dedicated Entreprise database.
 No payroll documents or card details are stored here.
 """
+import os
+
 CREATE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS entreprise_accounts (
     id UUID PRIMARY KEY,
@@ -52,4 +54,7 @@ CREATE TABLE IF NOT EXISTS entreprise_auth_limits (
 """
 def install_schema(connection):
     with connection.transaction():
+        if os.getenv("ENTREPRISE_LIVE_ENABLED")=="1":
+            connection.execute("CREATE SCHEMA IF NOT EXISTS entreprise_live")
+            connection.execute("SET LOCAL search_path TO entreprise_live")
         connection.execute(CREATE_SCHEMA)
