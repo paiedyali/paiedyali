@@ -591,10 +591,11 @@ cost_display=escape(euro(cout_global) if all_cost_known else "Non déterminé")
 st.markdown('<div style="background:#15354a;color:white;border-radius:16px;padding:24px;margin:8px 0 16px"><div style="font-size:.8rem;letter-spacing:.08em;color:#a9d2ce;font-weight:700">COÛT GLOBAL EMPLOYEUR</div><div style="font-size:clamp(1.6rem,4vw,2.8rem);font-weight:750;line-height:1.4;color:white">'+cost_display+'</div><div style="color:#d3e6e8;font-size:.85rem">Ensemble des bulletins analysés</div></div>',unsafe_allow_html=True)
 a,b=st.columns(2)
 a.metric("Masse salariale brute",euro(total_brut))
-b.metric("Cotisations patronales",euro(total_patronal_classes) if not contributions_incomplete else "À vérifier")
-a,b=st.columns(2)
-a.metric("Net total à payer",euro(net_global) if all_net_known else "Non déterminé")
-b.metric("Cotisations salariales",euro(total_salarial_classes) if not contributions_incomplete else "À vérifier")
+b.metric("Net total à payer",euro(net_global) if all_net_known else "Non déterminé")
+with st.expander("Détail technique des cotisations",expanded=False):
+    a,b=st.columns(2)
+    a.metric("Cotisations patronales",euro(total_patronal_classes) if not contributions_incomplete else "À vérifier")
+    b.metric("Cotisations salariales",euro(total_salarial_classes) if not contributions_incomplete else "À vérifier")
 st.metric("Cotisations sociales totales",euro(total_salarial_classes+total_patronal_classes) if not contributions_incomplete else "À vérifier")
 if all_pas_known:
     st.metric("DGFiP — prélèvement à la source (PAS)",euro(total_pas))
@@ -648,7 +649,7 @@ if all_cost_known and cout_global>0:
     st.caption("Part du coût global = coût du salarié / coût total employeur × 100. Arrondi à deux décimales.")
 
 if not contributions_incomplete and all_pas_known:
-    st.metric("Total à reverser aux organismes et à la DGFiP",
+    st.metric("Total à verser aux organismes et à la DGFiP",
               euro(total_salarial_classes+total_patronal_classes+total_pas))
     st.caption("Ce total inclut les cotisations sociales et le PAS fiscal. Ne pas ajouter une deuxième fois le PAS au coût employeur ni au net déjà prélevé.")
 
@@ -741,20 +742,20 @@ elif collector_uncertain:
 else:
     company_social=total_salarial_classes+total_patronal_classes
     company_rows=[{"Organisme":LABELS[c],"Salariales":euro(company[c][0]),
-                   "Patronales":euro(company[c][1]-(solde_ta if c=="URSSAF" else 0)),"Total à reverser":euro(sum(company[c])-(solde_ta if c=="URSSAF" else 0)),
+                   "Patronales":euro(company[c][1]-(solde_ta if c=="URSSAF" else 0)),"Total à verser":euro(sum(company[c])-(solde_ta if c=="URSSAF" else 0)),
                    "Part des cotisations":pct(sum(company[c])-(solde_ta if c=="URSSAF" else 0),company_social)} for c in CATEGORIES]
     if solde_ta:
-        company_rows.append({"Organisme":"Solde TA (annuel)","Salariales":"—","Patronales":euro(solde_ta),"Total à reverser":euro(solde_ta),"Part des cotisations":pct(solde_ta,company_social)})
+        company_rows.append({"Organisme":"Solde TA (annuel)","Salariales":"—","Patronales":euro(solde_ta),"Total à verser":euro(solde_ta),"Part des cotisations":pct(solde_ta,company_social)})
     company_rows.append({"Organisme":"TOTAL COTISATIONS SOCIALES","Salariales":euro(total_salarial_classes),
                          "Patronales":euro(total_patronal_classes),
-                         "Total à reverser":euro(total_salarial_classes+total_patronal_classes),"Part des cotisations":pct(company_social,company_social)})
+                         "Total à verser":euro(total_salarial_classes+total_patronal_classes),"Part des cotisations":pct(company_social,company_social)})
     if all_pas_known:
         company_rows.append({"Organisme":"DGFiP — PAS","Salariales":"—",
-                             "Patronales":"—","Total à reverser":euro(total_pas),
+                             "Patronales":"—","Total à verser":euro(total_pas),
                              "Part des cotisations":"—"})
         company_rows.append({"Organisme":"TOTAL MENSUEL + PAS","Salariales":"—",
                              "Patronales":"—",
-                             "Total à reverser":euro(company_social+total_pas-solde_ta),
+                             "Total à verser":euro(company_social+total_pas-solde_ta),
                              "Part des cotisations":"—"})
     # Show shares only when the existing reconciled breakdown is nonnegative.
     visual_groups=[(LABELS[c],sum(company[c])-(solde_ta if c=="URSSAF" else 0),color)
@@ -765,12 +766,67 @@ else:
         segments="".join(f'<span style="display:block;width:{amount*100/company_social:.6f}%;background:{color};height:100%"></span>' for _,amount,color in visual_groups)
         legend="".join(f'<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:8px 0;color:#15354a"><span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:{color};margin-right:8px"></span>{escape(label)}</span><b>{escape(euro(amount))} · {escape(pct(amount,company_social))}</b></div>' for label,amount,color in visual_groups)
         st.markdown('<div style="background:#fff;border:1px solid #dce6e9;border-radius:14px;padding:18px;color:#15354a"><b>Répartition des cotisations sociales</b><div style="display:flex;overflow:hidden;border-radius:8px;height:14px;margin:12px 0">'+segments+'</div>'+legend+'</div>',unsafe_allow_html=True)
-    st.dataframe(company_rows,hide_index=True,use_container_width=True)
+    st.dataframe([{k:v for k,v in row.items() if k not in ("Salariales","Patronales")} for row in company_rows],hide_index=True,use_container_width=True)
+    with st.expander("Ventilation salariale et patronale",expanded=False):
+        st.dataframe(company_rows,hide_index=True,use_container_width=True)
     st.caption("Part des cotisations = total de l’organisme / total social de la société, hors PAS. Ne pas confondre avec un taux sur salaire brut.")
     if estimated_collector:
         st.caption("Ventilation indicative : la réduction est estimée par salarié ; les écarts peuvent dépasser les arrondis en présence de rubriques regroupées.")
     st.success("Contrôle patronal : "+euro(total_patronal_classes)+" calculés / "+
                euro(total_patronal)+" sur les bulletins. Écart : "+euro(total_patronal_classes-total_patronal)+".")
+
+st.subheader("Détail des salariés")
+# Presentation only: reuse the same amounts and reconciliation checks.
+def display_amount(value):
+    return euro(value) if value is not None else "Non déterminé"
+
+def employee_social_known(person):
+    return (person["delta"] is not None and abs(person["delta"])<=1
+            and person["pat"] is not None
+            and not ((person["brut"] or 0)>0 and not (person["lines"] or person["unknown"])))
+
+summary_rows=[]
+for person in people.values():
+    groups=category_totals(person)
+    known=employee_social_known(person)
+    summary_rows.append({"Salarié":person["nom"] or "Matricule "+person["mat"],
+                         "Matricule":person["mat"],"SIRET":person["siret"],
+                         "Brut":display_amount(person["brut"]),
+                         "Net à verser":display_amount(person["net"]),
+                         "Cotisations sociales":euro(sum(sum(v) for v in groups.values())) if known else "À vérifier",
+                         "PAS":display_amount(person["pas"]),
+                         "Coût employeur":display_amount(person["cout"]),
+                         "Part du coût global":pct(person["cout"],cout_global) if person["cout"] is not None else "—"})
+summary_rows.append({"Salarié":"TOTAL","Matricule":"","SIRET":"",
+                     "Brut":euro(total_brut) if all(p["brut"] is not None for p in people.values()) else "Non déterminé",
+                     "Net à verser":display_amount(net_global),
+                     "Cotisations sociales":euro(total_salarial_classes+total_patronal_classes) if not contributions_incomplete else "À vérifier",
+                     "PAS":display_amount(total_pas),"Coût employeur":display_amount(cout_global),
+                     "Part du coût global":pct(cout_global,cout_global) if cout_global is not None else "—"})
+st.dataframe(summary_rows,hide_index=True,use_container_width=True)
+st.caption("Cotisations sociales : total salarial et patronal, hors PAS. Périmètre : bulletins analysés.")
+st.subheader("Cotisations par salarié et par organisme")
+if contributions_incomplete or collector_uncertain:
+    st.warning("Ventilation par organisme non disponible : des montants restent à rapprocher ou une réduction générale reste à répartir. Consultez les détails individuels.")
+else:
+    organism_rows=[]
+    for person in people.values():
+        groups=category_totals(person)
+        annual=annual_ta(person)
+        row={"Salarié":person["nom"] or "Matricule "+person["mat"],"Matricule":person["mat"],"SIRET":person["siret"]}
+        row.update({LABELS[cat]:euro(sum(groups[cat])-(annual if cat=="URSSAF" else 0)) for cat in CATEGORIES})
+        if solde_ta: row["Solde TA annuel"]=euro(annual)
+        row["Total social"]=euro(sum(sum(v) for v in groups.values()))
+        organism_rows.append(row)
+    row={"Salarié":"TOTAL","Matricule":"","SIRET":""}
+    row.update({LABELS[cat]:euro(sum(company[cat])-(solde_ta if cat=="URSSAF" else 0)) for cat in CATEGORIES})
+    if solde_ta: row["Solde TA annuel"]=euro(solde_ta)
+    row["Total social"]=euro(total_salarial_classes+total_patronal_classes)
+    organism_rows.append(row)
+    st.dataframe(organism_rows,hide_index=True,use_container_width=True)
+    st.caption("Montants cumulés, hors PAS. Le solde TA annuel est isolé lorsqu'il existe.")
+    if estimated_collector or has_unknown or ambiguous_collector:
+        st.warning("Ventilation indicative : certains rattachements ou réductions restent à vérifier. Ne constitue pas un état officiel de règlement.")
 
 st.subheader("Détail par salarié")
 for p in people.values():
@@ -797,10 +853,11 @@ for p in people.values():
         p_collector_uncertain="REDUCTION_MIXTE" in p["groups"]
         a,b=st.columns(2)
         a.metric("Salaire brut",euro(p["brut"]) if p["brut"] is not None else "Non déterminé")
-        b.metric("Cotisations patronales",euro(pat) if not p_incomplete else "À vérifier")
-        a,b=st.columns(2)
-        a.metric("Net à payer",euro(p["net"]) if p["net"] is not None else "Non déterminé")
-        b.metric("Cotisations salariales",euro(sal) if not p_incomplete else "À vérifier")
+        b.metric("Net à verser",euro(p["net"]) if p["net"] is not None else "Non déterminé")
+        with st.expander("Détail technique des cotisations",expanded=False):
+            a,b=st.columns(2)
+            a.metric("Cotisations patronales",euro(pat) if not p_incomplete else "À vérifier")
+            b.metric("Cotisations salariales",euro(sal) if not p_incomplete else "À vérifier")
         if p["net"] is None:
             st.caption("Net à payer absent de la lecture du PDF (pages : "+", ".join(map(str,p["pages"]))+").")
         st.metric("Cotisations sociales totales",euro(sal+pat) if not p_incomplete else "À vérifier")
@@ -835,19 +892,19 @@ for p in people.values():
             st.caption("Ventilation indicative avant partage de la réduction générale : pas un état de règlement par organisme.")
         else:
             detail=[{"Organisme":LABELS[c],"Salariales":euro(g[c][0]),
-                     "Patronales":euro(g[c][1]-(employee_ta if c=="URSSAF" else 0)),"Total à reverser":euro(sum(g[c])-(employee_ta if c=="URSSAF" else 0)),
+                     "Patronales":euro(g[c][1]-(employee_ta if c=="URSSAF" else 0)),"Total à verser":euro(sum(g[c])-(employee_ta if c=="URSSAF" else 0)),
                      "Part des cotisations":pct(sum(g[c])-(employee_ta if c=="URSSAF" else 0),sal+pat)} for c in CATEGORIES]
             if employee_ta:
-                detail.append({"Organisme":"Solde TA (annuel)","Salariales":"—","Patronales":euro(employee_ta),"Total à reverser":euro(employee_ta),"Part des cotisations":pct(employee_ta,sal+pat)})
+                detail.append({"Organisme":"Solde TA (annuel)","Salariales":"—","Patronales":euro(employee_ta),"Total à verser":euro(employee_ta),"Part des cotisations":pct(employee_ta,sal+pat)})
             detail.append({"Organisme":"TOTAL COTISATIONS SOCIALES","Salariales":euro(sal),
-                           "Patronales":euro(pat),"Total à reverser":euro(sal+pat),"Part des cotisations":pct(sal+pat,sal+pat)})
+                           "Patronales":euro(pat),"Total à verser":euro(sal+pat),"Part des cotisations":pct(sal+pat,sal+pat)})
             if p["pas"] is not None:
                 detail.append({"Organisme":"DGFiP — PAS","Salariales":"—",
-                               "Patronales":"—","Total à reverser":euro(p["pas"]),
+                               "Patronales":"—","Total à verser":euro(p["pas"]),
                                "Part des cotisations":"—"})
                 detail.append({"Organisme":"TOTAL MENSUEL + PAS","Salariales":"—",
                                "Patronales":"—",
-                               "Total à reverser":euro(sal+pat+p["pas"]-employee_ta),
+                               "Total à verser":euro(sal+pat+p["pas"]-employee_ta),
                                "Part des cotisations":"—"})
             # Do not depict a misleading share for unresolved or negative contributions.
             individual_groups=[(LABELS[cat],sum(g[cat])-(employee_ta if cat=="URSSAF" else 0),color)
@@ -860,7 +917,9 @@ for p in people.values():
                     individual_bars.append(f'<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#15354a;font-size:.9rem"><span>{escape(label)}</span><b>{escape(euro(amount))} · {escape(pct(amount,sal+pat))}</b></div><div style="height:8px;background:#e5eef0;border-radius:8px;margin-top:5px;overflow:hidden"><div style="height:8px;width:{amount*100/(sal+pat):.6f}%;background:{color};border-radius:8px"></div></div></div>')
                 qualifier="Ventilation indicative — vérifier les organismes." if p["estimated_split"] is not None or p["unknown"] or p["collector_ambiguity"] else "Parts salariales et patronales, hors PAS."
                 st.markdown('<div style="background:white;border:1px solid #dce6e9;border-radius:14px;padding:18px;color:#15354a"><b>Répartition des cotisations sociales du salarié</b>'+''.join(individual_bars)+'<div style="color:#536a79;font-size:.8rem;margin-top:12px">'+escape(qualifier)+'</div></div>',unsafe_allow_html=True)
-            st.dataframe(detail,hide_index=True,use_container_width=True)
+            st.dataframe([{k:v for k,v in row.items() if k not in ("Salariales","Patronales")} for row in detail],hide_index=True,use_container_width=True)
+            with st.expander("Ventilation salariale et patronale",expanded=False):
+                st.dataframe(detail,hide_index=True,use_container_width=True)
             st.caption("Part des cotisations = cotisations de cet organisme / cotisations totales du salarié. « — » si le total est nul.")
         if p["delta"]==0 and not p_incomplete:
             st.caption("Contrôle patronal : "+euro(pat)+" calculés / "+
