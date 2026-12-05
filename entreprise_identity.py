@@ -160,55 +160,65 @@ def identity_ui(st,base,password_ok):
             return row
         st.session_state.pop("entreprise_identity",None)
     live=os.getenv("ENTREPRISE_LIVE_ENABLED")=="1"
-    tab1,tab2,tab3=st.tabs(["Connexion","Créer un compte" if live else "Créer un compte pilote","Lien de confirmation / mot de passe"])
-    with tab1:
-        with st.form("identity-login"):
-            email=st.text_input("E-mail").strip().lower()
-            pw=st.text_input("Mot de passe",type="password",key="entreprise_login_password")
-            submitted=st.form_submit_button("Se connecter")
-        if submitted:
-            account=login(email,pw,password_ok)
-            if account:
-                st.session_state["entreprise_identity"]={"id":str(account["id"]),"hash":account["password_hash"]}
-                st.rerun()
-            st.error("Connexion impossible. Vérifiez vos identifiants et la validation de votre adresse.")
-    with tab2:
-        with st.form("identity-register"):
-            email=st.text_input("E-mail professionnel").strip().lower()
-            siren=st.text_input("SIREN (9 chiffres)").replace(" ","")
-            st.caption("Tous les bulletins doivent appartenir à ce SIREN. Plusieurs établissements sont acceptés dans la limite de l’effectif total souscrit.")
-            company=st.text_input("Raison sociale").strip()
-            plan=st.selectbox("Effectif total de l’entreprise",PLANS,format_func=lambda p:p.label+" salariés")
-            pw=st.text_input("Mot de passe (12 caractères minimum)",type="password",key="entreprise_registration_password")
-            if live:
-                st.markdown("[CGV](https://paiedyali.fr/cgv-entreprises.html) · [Confidentialité](https://paiedyali.fr/confidentialite-entreprises.html) · [Accord de sous-traitance RGPD](https://paiedyali.fr/accord-sous-traitance.html)")
-            accepted=st.checkbox("J'accepte les CGV et l’accord de sous-traitance RGPD et confirme avoir pris connaissance de la politique de confidentialité." if live else "J'accepte de participer au test technique, sans paiement réel ni données de paie réelles.")
-            submitted=st.form_submit_button("Créer mon compte" if live else "Créer mon compte test")
-        if submitted:
-            if not accepted: st.error("Veuillez accepter les documents contractuels." if live else "Confirmez votre participation au pilote.")
-            else:
-                try:
-                    token=register(email,siren,company,pw,plan.maximum)
-                    if token:
-                        send_token(email,token,"verify",base)
-                    st.info("Si l’inscription est possible, un lien de confirmation vous sera envoyé. Vérifiez aussi les courriers indésirables. Si vous êtes déjà inscrit, utilisez le renvoi du lien.")
-                except ValueError as exc: st.error(str(exc))
-                except (OSError,smtplib.SMTPException) as exc:
-                    logger.warning("Entreprise SMTP: registration send failed; type=%s",type(exc).__name__)
-                    st.error("Envoi indisponible. Utilisez le renvoi du lien plus tard.")
-    with tab3:
-        with st.form("identity-resend"):
-            email=st.text_input("Adresse e-mail").strip().lower()
-            purpose=st.radio("Demande",["verify","reset"],format_func=lambda v:"Renvoyer le lien de confirmation" if v=="verify" else "Réinitialiser le mot de passe")
-            submitted=st.form_submit_button("Envoyer")
-        if submitted:
-            if EMAIL_RE.fullmatch(email) and len(email)<=254:
-                token=resend(email,purpose)
-                if token:
-                    try: send_token(email,token,purpose,base)
+    from entreprise_design import auth_hero
+    left,right=st.columns([1,1],gap="large")
+    with right:
+        auth_hero(st)
+    with left:
+        mode=st.radio("Espace client",["Connexion","Créer un compte","Mot de passe oublié"],horizontal=True,label_visibility="collapsed",key="pd_auth_mode")
+        if mode=="Connexion":
+            st.subheader("Heureux de vous retrouver.")
+            st.caption("Accédez à votre espace de gestion.")
+            with st.form("identity-login"):
+                email=st.text_input("E-mail").strip().lower()
+                pw=st.text_input("Mot de passe",type="password",key="entreprise_login_password")
+                submitted=st.form_submit_button("Se connecter",use_container_width=True)
+            if submitted:
+                account=login(email,pw,password_ok)
+                if account:
+                    st.session_state["entreprise_identity"]={"id":str(account["id"]),"hash":account["password_hash"]}
+                    st.rerun()
+                st.error("Connexion impossible. Vérifiez vos identifiants et la validation de votre adresse.")
+        elif mode=="Créer un compte":
+            st.subheader("Créez votre espace entreprise.")
+            st.caption("Un abonnement par SIREN, tous établissements confondus.")
+            with st.form("identity-register"):
+                email=st.text_input("E-mail professionnel").strip().lower()
+                siren=st.text_input("SIREN (9 chiffres)").replace(" ","")
+                st.caption("Tous les bulletins doivent appartenir à ce SIREN. Plusieurs établissements sont acceptés dans la limite de l’effectif total souscrit.")
+                company=st.text_input("Raison sociale").strip()
+                plan=st.selectbox("Effectif total de l’entreprise",PLANS,format_func=lambda p:p.label+" salariés")
+                pw=st.text_input("Mot de passe (12 caractères minimum)",type="password",key="entreprise_registration_password")
+                if live:
+                    st.markdown("[CGV](https://paiedyali.fr/cgv-entreprises.html) · [Confidentialité](https://paiedyali.fr/confidentialite-entreprises.html) · [Accord de sous-traitance RGPD](https://paiedyali.fr/accord-sous-traitance.html)")
+                accepted=st.checkbox("J'accepte les CGV et l’accord de sous-traitance RGPD et confirme avoir pris connaissance de la politique de confidentialité." if live else "J'accepte de participer au test technique, sans paiement réel ni données de paie réelles.")
+                submitted=st.form_submit_button("Créer mon compte" if live else "Créer mon compte test",use_container_width=True)
+            if submitted:
+                if not accepted: st.error("Veuillez accepter les documents contractuels." if live else "Confirmez votre participation au pilote.")
+                else:
+                    try:
+                        token=register(email,siren,company,pw,plan.maximum)
+                        if token:
+                            send_token(email,token,"verify",base)
+                        st.info("Si l’inscription est possible, un lien de confirmation vous sera envoyé. Vérifiez aussi les courriers indésirables. Si vous êtes déjà inscrit, utilisez le renvoi du lien.")
+                    except ValueError as exc: st.error(str(exc))
                     except (OSError,smtplib.SMTPException) as exc:
-                        logger.warning("Entreprise SMTP: resend failed; type=%s",type(exc).__name__)
-                        st.error("Envoi momentanément indisponible.")
-                        st.stop()
-            st.info("Si le compte est éligible, un e-mail sera envoyé.")
+                        logger.warning("Entreprise SMTP: registration send failed; type=%s",type(exc).__name__)
+                        st.error("Envoi indisponible. Utilisez le renvoi du lien plus tard.")
+        else:
+            st.subheader("Retrouvez votre accès.")
+            with st.form("identity-resend"):
+                email=st.text_input("Adresse e-mail").strip().lower()
+                purpose=st.radio("Demande",["verify","reset"],format_func=lambda v:"Renvoyer le lien de confirmation" if v=="verify" else "Réinitialiser le mot de passe")
+                submitted=st.form_submit_button("Envoyer",use_container_width=True)
+            if submitted:
+                if EMAIL_RE.fullmatch(email) and len(email)<=254:
+                    token=resend(email,purpose)
+                    if token:
+                        try: send_token(email,token,purpose,base)
+                        except (OSError,smtplib.SMTPException) as exc:
+                            logger.warning("Entreprise SMTP: resend failed; type=%s",type(exc).__name__)
+                            st.error("Envoi momentanément indisponible.")
+                            st.stop()
+                st.info("Si le compte est éligible, un e-mail sera envoyé.")
     st.stop()
