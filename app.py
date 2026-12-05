@@ -34,16 +34,7 @@ if st.query_params.get("espace")=="entreprise":
 from entreprise_design import brand
 brand(st, employee=True)
 st.title("Votre fiche de paie, enfin compréhensible")
-st.write("Importez votre bulletin PDF : découvrez gratuitement s’il est lisible et les premiers montants repérés. Vous choisissez ensuite si vous souhaitez la synthèse complète en PDF.")
-st.caption("Aperçu gratuit sans carte bancaire • Rapport complet : 7,50 € par bulletin • Sans abonnement")
-
-st.info(
-    "**🔒 Confidentialité**\n\n"
-    "- Votre PDF n'est **pas conservé durablement** par l'application après traitement.\n"
-    "- L'analyse utilise temporairement votre fichier pour produire le résultat.\n"
-    "- Si le PDF est un scan (image), l'application peut utiliser la reconnaissance optique de caractères (OCR).",
-    icon="🔒",
-)
+st.caption("Aperçu gratuit sans carte bancaire · Rapport complet : 7,50 € · Sans abonnement")
 
 # Internal defaults: no technical controls in the customer interface.
 DEBUG = False
@@ -162,7 +153,16 @@ if _sid and (st.session_state.analysis_credit_used_for is not None) and (st.sess
     st.session_state.analysis_credit_used_for = None
 # Options d'analyse (après paiement)
 # ------------------------------------------------------------
-uploaded = st.file_uploader("Déposez votre bulletin de salaire (PDF)", type=["pdf"])
+intro, example = st.columns([1,1],gap="large")
+with intro:
+    st.subheader("Comprenez ce que vous gagnez.")
+    st.write("Du salaire brut au montant versé sur votre compte : découvrez les premières informations de votre bulletin gratuitement.")
+    uploaded = st.file_uploader("Importez votre bulletin de salaire (PDF)", type=["pdf"])
+    st.caption("1. Importez votre PDF · 2. Consultez l’aperçu · 3. Choisissez votre rapport")
+    st.markdown("**Confidentialité** — Votre bulletin est traité temporairement, sans conservation durable par l’application. Les scans peuvent nécessiter une reconnaissance de caractères.")
+with example:
+    st.markdown('<section class="pd-hero" style="min-height:0"><div style="font-size:.7rem;letter-spacing:.12em;color:#a9d2ce">VOTRE PAIE, EN CLAIR</div><h2>Du brut au net.</h2><p>Comprenez les montants de votre bulletin.</p><div class="pd-demo"><small>Net payé — exemple fictif</small><strong>1 907,23 €</strong><div style="display:grid;gap:9px;margin-top:16px"><div style="display:flex;justify-content:space-between;gap:8px"><span>Salaire brut</span><b>2 500,00 €</b></div><div style="display:flex;justify-content:space-between;gap:8px"><span>Cotisations salariales</span><b>− 521,01 €</b></div><div style="display:flex;justify-content:space-between;gap:8px"><span>Net avant impôt</span><b>1 978,99 €</b></div><div style="display:flex;justify-content:space-between;gap:8px"><span>Impôt prélevé</span><b>− 71,76 €</b></div></div></div><p>✓ Aperçu gratuit<br>✓ Rapport complet facultatif<br>✓ Sans abonnement</p></section>',unsafe_allow_html=True)
+
 
 # Si Tesseract n'est pas trouvé sur Windows, décommente et adapte :
 # pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
@@ -1920,7 +1920,7 @@ elif st.session_state.get("partial_ok"):
 else:
     # No partial_ok and no buffer -> prompt to upload (normal pre-upload state)
     if not st.session_state.get("uploaded_buffer") and not (session_id and payment_ok):
-        st.info("Dépose ton bulletin pour lancer l'analyse partielle (gratuit).")
+        st.info("Importez votre bulletin pour obtenir votre aperçu gratuit.")
     elif st.session_state.get("uploaded_buffer") and not st.session_state.get("partial_ok"):
         # uploaded exists but partial not OK: message already shown earlier
         st.info("Le document n'est pas exploitable automatiquement. Corrige le PDF et réessaie.")
