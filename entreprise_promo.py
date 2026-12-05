@@ -48,11 +48,20 @@ def checkout_transition(session,live=False,subscription=None):
     if (session.get("status")=="complete" and session.get("payment_status")=="unpaid"
         and subscription and subscription.get("id")==session.get("subscription")
         and subscription.get("customer")==session.get("customer")
-        and subscription.get("livemode") is live
-        and subscription.get("status")=="incomplete_expired"):
+        and subscription.get("livemode") is live):
         invoice=subscription.get("latest_invoice") or {}
-        if isinstance(invoice,dict) and invoice.get("status")=="void" and invoice.get("amount_paid")==0:
-            return "expired"
+        if isinstance(invoice,dict):
+            # Initial invoice only: a later renewal must not prove the first payment.
+            if (invoice.get("billing_reason")=="subscription_create"
+                and invoice.get("subscription")==subscription.get("id")
+                and invoice.get("customer")==session.get("customer")
+                and invoice.get("livemode") is live
+                and invoice.get("status")=="paid" and invoice.get("paid") is True
+                and invoice.get("amount_paid",0)>0):
+                return "paid"
+            if (subscription.get("status")=="incomplete_expired"
+                and invoice.get("status")=="void" and invoice.get("amount_paid")==0):
+                return "expired"
     return None
 
 def reconcile_checkout(c, attempt_id, session,live=False,subscription=None):
