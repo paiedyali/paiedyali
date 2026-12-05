@@ -585,11 +585,17 @@ all_pas_known=all(p["pas"] is not None for p in people.values())
 total_pas=sum(p["pas"] for p in people.values()) if all_pas_known else None
 cout_global=sum(p["cout"] for p in people.values()) if all_cost_known else None
 net_global=sum(p["net"] for p in people.values()) if all_net_known else None
-st.metric("Coût global des salariés",euro(cout_global) if all_cost_known else "Non déterminé")
-a,b,c=st.columns(3)
+# Visual hierarchy only: all values come from the existing analysis.
+from html import escape
+cost_display=escape(euro(cout_global) if all_cost_known else "Non déterminé")
+st.markdown('<div style="background:#15354a;color:white;border-radius:16px;padding:24px;margin:8px 0 16px"><div style="font-size:.8rem;letter-spacing:.08em;color:#a9d2ce;font-weight:700">COÛT GLOBAL EMPLOYEUR</div><div style="font-size:clamp(1.6rem,4vw,2.8rem);font-weight:750;line-height:1.4;color:white">'+cost_display+'</div><div style="color:#d3e6e8;font-size:.85rem">Ensemble des bulletins analysés</div></div>',unsafe_allow_html=True)
+a,b=st.columns(2)
+a.metric("Masse salariale brute",euro(total_brut))
+b.metric("Cotisations patronales",euro(total_patronal_classes) if not contributions_incomplete else "À vérifier")
+a,b=st.columns(2)
 a.metric("Net total à payer",euro(net_global) if all_net_known else "Non déterminé")
-b.metric("Masse salariale brute",euro(total_brut))
-c.metric("Cotisations sociales totales",euro(total_salarial_classes+total_patronal_classes) if not contributions_incomplete else "À vérifier")
+b.metric("Cotisations salariales",euro(total_salarial_classes) if not contributions_incomplete else "À vérifier")
+st.metric("Cotisations sociales totales",euro(total_salarial_classes+total_patronal_classes) if not contributions_incomplete else "À vérifier")
 if all_pas_known:
     st.metric("DGFiP — prélèvement à la source (PAS)",euro(total_pas))
 else:
@@ -750,6 +756,15 @@ else:
                              "Patronales":"—",
                              "Total à reverser":euro(company_social+total_pas-solde_ta),
                              "Part des cotisations":"—"})
+    # Show shares only when the existing reconciled breakdown is nonnegative.
+    visual_groups=[(LABELS[c],sum(company[c])-(solde_ta if c=="URSSAF" else 0),color)
+                   for c,color in zip(CATEGORIES,["#117a75","#537f9a","#aac6d1","#77b6a8","#b9cbd0"])]
+    if solde_ta:
+        visual_groups.append(("Solde TA (annuel)",solde_ta,"#d8a35b"))
+    if company_social>0 and all(amount>=0 for _,amount,_ in visual_groups) and sum(amount for _,amount,_ in visual_groups)==company_social:
+        segments="".join(f'<span style="display:block;width:{amount*100/company_social:.6f}%;background:{color};height:100%"></span>' for _,amount,color in visual_groups)
+        legend="".join(f'<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:8px 0;color:#15354a"><span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:{color};margin-right:8px"></span>{escape(label)}</span><b>{escape(euro(amount))} · {escape(pct(amount,company_social))}</b></div>' for label,amount,color in visual_groups)
+        st.markdown('<div style="background:#fff;border:1px solid #dce6e9;border-radius:14px;padding:18px;color:#15354a"><b>Répartition des cotisations sociales</b><div style="display:flex;overflow:hidden;border-radius:8px;height:14px;margin:12px 0">'+segments+'</div>'+legend+'</div>',unsafe_allow_html=True)
     st.dataframe(company_rows,hide_index=True,use_container_width=True)
     st.caption("Part des cotisations = total de l’organisme / total social de la société, hors PAS. Ne pas confondre avec un taux sur salaire brut.")
     if estimated_collector:
