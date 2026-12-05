@@ -64,14 +64,11 @@ def require_subscription():
                 if not st.session_state.get('entreprise_security_purge_done'):
                     purge_expired_security_records(connection)
                     st.session_state['entreprise_security_purge_done']=True
-            if not st.session_state.get("entreprise_identity"):
-                render_offer(st)
             row = identity_ui(st,base,password_ok)
-            if st.button("Se déconnecter",key="identity_logout"):
+            if st.sidebar.button("Se déconnecter",key="identity_logout"):
                 st.session_state.pop("entreprise_identity",None)
                 st.rerun()
-            st.success("Adresse e-mail confirmée.")
-            st.caption("SIREN : "+row["siren"])
+            st.sidebar.caption("Compte confirmé · SIREN "+row["siren"])
             if live or os.getenv("ENTREPRISE_TEST_BILLING") == "1":
                 return billing_ui(st,secret,base,row,live=live)
             st.info("Inscription pilote validée. Le paiement autonome sera activé après validation du compteur de lancement.")
