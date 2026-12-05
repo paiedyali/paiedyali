@@ -85,6 +85,11 @@ def register(email,siren,company,password,maximum):
             logger.warning("Entreprise registration: account created")
             return issue_token(c,row["id"],"verify")
         logger.warning("Entreprise registration: existing email or establishment")
+        if c.execute("SELECT 1 FROM entreprise_accounts WHERE email=%s",(email,)).fetchone():
+            raise ValueError("Cette adresse e-mail est déjà utilisée. Connectez-vous à votre compte ou utilisez une autre adresse e-mail.")
+        if c.execute("SELECT 1 FROM entreprise_accounts WHERE siren=%s",(siren,)).fetchone():
+            raise ValueError("Ce SIREN est déjà enregistré. Connectez-vous à votre espace entreprise ou contactez le support.")
+        return None
 
 def resend(email,purpose):
     with connect() as c:
@@ -200,7 +205,9 @@ def identity_ui(st,base,password_ok):
                         token=register(email,siren,company,pw,plan.maximum)
                         if token:
                             send_token(email,token,"verify",base)
-                        st.info("**Confirmation de votre inscription**\n\nConsultez votre boîte de réception et vos courriers indésirables pour confirmer votre adresse e-mail. Si vous possédez déjà un compte, connectez-vous ou utilisez la rubrique Mot de passe oublié.")
+                            st.success("**Confirmez votre adresse e-mail**\n\nUn lien de confirmation vous a été envoyé. Consultez votre boîte de réception et, si nécessaire, vos courriers indésirables.")
+                        else:
+                            st.warning("Inscription momentanément indisponible. Réessayez plus tard.")
                     except ValueError as exc: st.error(str(exc))
                     except (OSError,smtplib.SMTPException) as exc:
                         logger.warning("Entreprise SMTP: registration send failed; type=%s",type(exc).__name__)
