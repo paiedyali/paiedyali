@@ -494,7 +494,7 @@ def finish_analysis():
     st.session_state["entreprise_upload_generation"]=generation+1
 
 if st.button("Terminer l’analyse et effacer les données",key="entreprise_finish",on_click=finish_analysis):
-    st.success("Analyse terminée. Import retiré de la session ; aucun rapport n’est conservé dans un historique.")
+    st.success("**Analyse terminée**\n\nVos bulletins ont été retirés de votre session. Aucun rapport n’est conservé dans un historique.")
     st.stop()
 generation=st.session_state.get("entreprise_upload_generation",0)
 uploaded=st.file_uploader("Importer les bulletins PDF originaux Quadra",type="pdf",key=f"entreprise_pdf_{generation}")
@@ -626,6 +626,18 @@ if all_cost_known and cout_global>0:
                 "Coût employeur":euro(p["cout"]),"Part du coût global":pct(p["cout"],cout_global)}
                for p in sorted(people.values(),key=lambda p:p["cout"],reverse=True)]
     rank_rows.append({"Salarié":"TOTAL","Matricule":"","Coût employeur":euro(cout_global),"Part du coût global":"100,00 %"})
+    # Presentation only: reuse the existing employer cost and global denominator.
+    from html import escape
+    ranked_people=sorted(people.values(),key=lambda p:p["cout"],reverse=True)
+    if all(p["cout"]>=0 for p in ranked_people):
+        cost_bars=[]
+        for person in ranked_people:
+            label=escape((person["nom"] or "Matricule "+person["mat"])+" · "+person["mat"])
+            amount=escape(euro(person["cout"]))
+            share=escape(pct(person["cout"],cout_global))
+            width=person["cout"]*100/cout_global
+            cost_bars.append(f'<div style="margin:12px 0"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#15354a;font-size:.9rem"><span>{label}</span><b>{amount} · {share}</b></div><div style="height:9px;background:#e5eef0;border-radius:8px;margin-top:5px"><div style="height:9px;width:{width:.4f}%;background:#117a75;border-radius:8px"></div></div></div>')
+        st.markdown('<div style="background:white;border:1px solid #dce6e9;border-radius:14px;padding:18px;color:#15354a"><b>Répartition du coût employeur</b>'+''.join(cost_bars)+'</div>',unsafe_allow_html=True)
     st.dataframe(rank_rows,hide_index=True,use_container_width=True)
     st.caption("Part du coût global = coût du salarié / coût total employeur × 100. Arrondi à deux décimales.")
 
