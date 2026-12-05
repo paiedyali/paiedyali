@@ -9,9 +9,15 @@ st.title("PaieDyali Entreprise - Laboratoire Quadra / Silae")
 st.caption("Réservé aux bulletins fictifs de test. Ventilations expérimentales, non certifiées.")
 secret=os.getenv("PAIEDYALI_TEST_PASSWORD","")
 if not secret:st.error("Mot de passe non configuré");st.stop()
-pw=st.text_input("Mot de passe du laboratoire",type="password")
-if not pw or not hmac.compare_digest(pw,secret):
+pw=st.text_input("Mot de passe du laboratoire",type="password",key="lab_validation_password")
+if not pw or not hmac.compare_digest(pw.encode(),secret.encode()):
     if pw:st.error("Accès refusé")
+    st.stop()
+mode=st.radio("Parcours de validation",["Quadra — version commerciale","Laboratoire expérimental Quadra / Silae"],horizontal=True,key="lab_validation_mode")
+if mode=="Quadra — version commerciale":
+    import runpy
+    st.caption("Accès interne : plusieurs entreprises successivement, sans inscription ni paiement. Un SIREN et un mois par import. Utilisez des bulletins anonymisés.")
+    runpy.run_path(str(Path(__file__).with_name("quadra_validation.py")),run_name="__main__")
     st.stop()
 MONEY=re.compile(r"-?\d+\.\d{2,4}")
 # Codes de rubrique variables selon le dossier : E, EQ, EW, E_, SW.
