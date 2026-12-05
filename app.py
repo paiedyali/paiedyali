@@ -31,7 +31,9 @@ if st.query_params.get("espace")=="entreprise":
     runpy.run_path(os.path.join(os.path.dirname(__file__),"entreprise.py"))
     st.stop()
 
-st.title("🧾 Votre fiche de paie, enfin compréhensible")
+from entreprise_design import brand
+brand(st, employee=True)
+st.title("Votre fiche de paie, enfin compréhensible")
 st.write("Importez votre bulletin PDF : découvrez gratuitement s’il est lisible et les premiers montants repérés. Vous choisissez ensuite si vous souhaitez la synthèse complète en PDF.")
 st.caption("Aperçu gratuit sans carte bancaire • Rapport complet : 7,50 € par bulletin • Sans abonnement")
 
