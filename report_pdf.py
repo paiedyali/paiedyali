@@ -128,7 +128,7 @@ class Dashboard(Flowable):
             c.drawRightString(w-2,y,fmt(value))
         c.setFillColor(LIGHT)
         c.roundRect(0,0,w,60,9,stroke=0,fill=1)
-        label(13,40,"Total à reverser aux organismes et à la DGFiP",10,TEAL)
+        label(13,40,"Total à verser aux organismes et à la DGFiP",10,TEAL)
         label(13,13,fmt(social+pas),23,TEAL,True)
 
 
@@ -213,30 +213,49 @@ def make_report(siret, period, employees, estimated=False, company_name=None, pr
     if provisional:
         story.append(Paragraph("Ventilation indicative : Autres peut inclure des cotisations à qualifier ou une réduction générale non répartie. Ne pas utiliser comme état de règlement.",styles["PDSmall"]))
     story.append(Paragraph("Répartition des cotisations par organisme",styles["PDSection"]))
-    rows=[[P("Organisme","PDCellHead")]+[P(x,"PDCellHeadRight") for x in ["Salariales","Patronales","Total","Part"]]]
+    rows=[[P("Organisme","PDCellHead")]+[P(x,"PDCellHeadRight") for x in ["Montant","Part"]]]
     for k,label in zip(KEYS,LABELS):
-        a,b=company_groups[k]
-        if k=="URSSAF": b-=annual_ta
-        rows.append([P(label),P(fmt(a),"PDCellRight"),P(fmt(b),"PDCellRight"),
-                     P(fmt(a+b),"PDCellRight"),P(percent(a+b,social),"PDCellRight")])
+        amount=monthly_groups[k]
+        rows.append([P(label),P(fmt(amount),"PDCellRight"),P(percent(amount,social),"PDCellRight")])
     if annual_ta:
-        rows.append([P("Solde TA annuel"),P("-","PDCellRight"),P(fmt(annual_ta),"PDCellRight"),P(fmt(annual_ta),"PDCellRight"),P(percent(annual_ta,social),"PDCellRight")])
-    rows.append([P("TOTAL CHARGES"),P(fmt(sal),"PDCellRight"),P(fmt(pat),"PDCellRight"),
-                 P(fmt(social),"PDCellRight"),P(percent(social,social),"PDCellRight")])
-    rows.append([P("DGFiP - PAS"),P("-","PDCellRight"),P("-","PDCellRight"),
-                 P(fmt(pas),"PDCellRight"),P("-","PDCellRight")])
-    rows.append([P("TOTAL MENSUEL + PAS"),P("-","PDCellRight"),P("-","PDCellRight"),
-                 P(fmt(overall),"PDCellRight"),P("-","PDCellRight")])
-    story.append(table(rows,[33*mm,33*mm,33*mm,43*mm,26*mm],total=True))
+        rows.append([P("Solde TA annuel"),P(fmt(annual_ta),"PDCellRight"),P(percent(annual_ta,social),"PDCellRight")])
+    rows.append([P("TOTAL COTISATIONS SOCIALES"),P(fmt(social),"PDCellRight"),P(percent(social,social),"PDCellRight")])
+    rows.append([P("DGFiP - PAS"),P(fmt(pas),"PDCellRight"),P("-","PDCellRight")])
+    rows.append([P("TOTAL À VERSER (MENSUEL + PAS)"),P(fmt(overall),"PDCellRight"),P("-","PDCellRight")])
+    story.append(table(rows,[90*mm,46*mm,32*mm],total=True))
 
-    story.append(Paragraph("Classement des salariés par coût",styles["PDSection"]))
-    rows=[[P("Salarié","PDCellHead"),P("Coût employeur","PDCellHeadRight"),P("Part du coût","PDCellHeadRight")]]
-    for e in sorted(employees,key=lambda x:x["cost"]-x.get("annual_ta",0),reverse=True):
-        rows.append([P(e["name"]),P(fmt(e["cost"]-e.get("annual_ta",0)),"PDCellRight"),
-                     P(percent(e["cost"]-e.get("annual_ta",0),monthly_cost),"PDCellRight")])
-    rows.append([P("TOTAL"),P(fmt(monthly_cost),"PDCellRight"),P(percent(monthly_cost,monthly_cost),"PDCellRight")])
-    story.append(table(rows,[89*mm,44*mm,35*mm],total=True))
-
+    story.append(Paragraph("Détail des salariés — synthèse mensuelle",styles["PDSection"]))
+    compact=ParagraphStyle(name="PDCompact",parent=styles["PDCell"],fontSize=7,leading=9,alignment=TA_RIGHT)
+    compact_head=ParagraphStyle(name="PDCompactHead",parent=styles["PDCellHeadRight"],fontSize=7,leading=9)
+    styles.add(compact)
+    styles.add(compact_head)
+    def compact_table(rows,widths):
+        t=table(rows,widths,total=True)
+        t.setStyle(TableStyle([("LEFTPADDING",(0,0),(-1,-1),3),("RIGHTPADDING",(0,0),(-1,-1),3)]))
+        return t
+    ordered=sorted(employees,key=lambda x:x["cost"]-x.get("annual_ta",0),reverse=True)
+    rows=[[P("Salarié","PDCellHead")]+[P(x,"PDCompactHead") for x in
+            ["Brut","Net à verser","Cotisations sociales","PAS","Coût employeur","Part du coût"]]]
+    for e in ordered:
+        annual=e.get("annual_ta",0)
+        values=[fmt(e["gross"]),fmt(e["net"]),fmt(e["sal"]+e["pat"]-annual),fmt(e["pas"]),
+                fmt(e["cost"]-annual),percent(e["cost"]-annual,monthly_cost)]
+        rows.append([P(str(e["name"])+" - "+str(e["mat"]))]+[P(x,"PDCompact") for x in values])
+    rows.append([P("TOTAL")]+[P(x,"PDCompact") for x in
+                 [fmt(gross),fmt(net),fmt(monthly_social),fmt(pas),fmt(monthly_cost),percent(monthly_cost,monthly_cost)]])
+    story.append(compact_table(rows,[34*mm,22*mm,22*mm,24*mm,18*mm,27*mm,21*mm]))
+    story.append(Paragraph("Coûts et cotisations mensuels hors solde TA annuel.",styles["PDSmall"]))
+    story.append(Paragraph("Cotisations par salarié et par organisme",styles["PDSection"]))
+    rows=[[P("Salarié","PDCellHead")]+[P(x,"PDCompactHead") for x in LABELS+["Total social"]]]
+    for e in ordered:
+        annual=e.get("annual_ta",0)
+        values=[fmt(sum(e["groups"].get(k,(0,0)))-(annual if k=="URSSAF" else 0)) for k in KEYS]
+        rows.append([P(str(e["name"])+" - "+str(e["mat"]))]+[P(x,"PDCompact") for x in values+[fmt(e["sal"]+e["pat"]-annual)]])
+    rows.append([P("TOTAL")]+[P(fmt(monthly_groups[k]),"PDCompact") for k in KEYS]+[P(fmt(monthly_social),"PDCompact")])
+    story.append(compact_table(rows,[36*mm,22*mm,22*mm,22*mm,22*mm,20*mm,24*mm]))
+    story.append(Paragraph("Cotisations salariales et patronales cumulées, hors PAS et solde TA annuel. Les ventilations estimatives restent indicatives.",styles["PDSmall"]))
+    if annual_ta:
+        story.append(Paragraph("Solde TA annuel isolé : "+fmt(annual_ta)+". Il figure dans le détail individuel et le récapitulatif par organisme.",styles["PDSmall"]))
     
     for e in sorted(employees,key=lambda x:x["cost"]-x.get("annual_ta",0),reverse=True):
         subtotal=e["sal"]+e["pat"]
@@ -246,30 +265,24 @@ def make_report(siret, period, employees, estimated=False, company_name=None, pr
         if e is sorted(employees,key=lambda x:x["cost"]-x.get("annual_ta",0),reverse=True)[0]:
             section.insert(0,Paragraph("Détail par salarié",styles["PDSection"]))
         section.append(table([
-            [P("Coût employeur","PDCellHeadRight"),P("Part du coût","PDCellHeadRight"),
-             P("Brut","PDCellHeadRight"),P("Net à payer","PDCellHeadRight")],
-            [P(fmt(e["cost"]),"PDCellRight"),
-             P(percent(e["cost"]-e.get("annual_ta",0),monthly_cost),"PDCellRight"),
-             P(fmt(e["gross"]),"PDCellRight"),
-             P(fmt(e["net"]),"PDCellRight")],
-        ],[42*mm]*4))
+            [P("Coût employeur mensuel","PDCellHeadRight"),P("Part du coût","PDCellHeadRight"),
+             P("Brut","PDCellHeadRight"),P("Net à verser","PDCellHeadRight"),P("Cotisations sociales du mois","PDCellHeadRight")],
+            [P(fmt(e["cost"]-employee_ta),"PDCellRight"),
+             P(percent(e["cost"]-employee_ta,monthly_cost),"PDCellRight"),
+             P(fmt(e["gross"]),"PDCellRight"),P(fmt(e["net"]),"PDCellRight"),
+             P(fmt(subtotal-employee_ta),"PDCellRight")],
+        ],[38*mm,28*mm,32*mm,32*mm,38*mm]))
         section.append(Spacer(1,3*mm))
-        details=[[P("Organisme","PDCellHead")]+[P(x,"PDCellHeadRight") for x in ["Salariales","Patronales","Total","Part"]]]
+        details=[[P("Organisme","PDCellHead")]+[P(x,"PDCellHeadRight") for x in ["Montant","Part"]]]
         for k,label in zip(KEYS,LABELS):
-            a,b=e["groups"].get(k,(0,0))
-            if k=="URSSAF": b-=employee_ta
-            details.append([P(label),P(fmt(a),"PDCellRight"),P(fmt(b),"PDCellRight"),
-                            P(fmt(a+b),"PDCellRight"),P(percent(a+b,subtotal),"PDCellRight")])
+            amount=sum(e["groups"].get(k,(0,0)))-(employee_ta if k=="URSSAF" else 0)
+            details.append([P(label),P(fmt(amount),"PDCellRight"),P(percent(amount,subtotal),"PDCellRight")])
         if employee_ta:
-            details.append([P("Solde TA annuel"),P("-","PDCellRight"),P(fmt(employee_ta),"PDCellRight"),P(fmt(employee_ta),"PDCellRight"),P(percent(employee_ta,subtotal),"PDCellRight")])
-        details.append([P("TOTAL CHARGES"),P(fmt(e["sal"]),"PDCellRight"),
-                        P(fmt(e["pat"]),"PDCellRight"),P(fmt(subtotal),"PDCellRight"),
-                        P(percent(subtotal,subtotal),"PDCellRight")])
-        details.append([P("DGFiP - PAS"),P("-","PDCellRight"),P("-","PDCellRight"),
-                        P(fmt(e["pas"]),"PDCellRight"),P("-","PDCellRight")])
-        details.append([P("TOTAL MENSUEL + PAS"),P("-","PDCellRight"),P("-","PDCellRight"),
-                        P(fmt(with_pas),"PDCellRight"),P("-","PDCellRight")])
-        section.append(table(details,[33*mm,33*mm,33*mm,43*mm,26*mm],total=True))
+            details.append([P("Solde TA annuel"),P(fmt(employee_ta),"PDCellRight"),P(percent(employee_ta,subtotal),"PDCellRight")])
+        details.append([P("TOTAL COTISATIONS SOCIALES"),P(fmt(subtotal),"PDCellRight"),P(percent(subtotal,subtotal),"PDCellRight")])
+        details.append([P("DGFiP - PAS"),P(fmt(e["pas"]),"PDCellRight"),P("-","PDCellRight")])
+        details.append([P("TOTAL À VERSER (MENSUEL + PAS)"),P(fmt(with_pas),"PDCellRight"),P("-","PDCellRight")])
+        section.append(table(details,[90*mm,46*mm,32*mm],total=True))
         section.append(Spacer(1,3*mm))
         story.append(KeepTogether(section))
 
