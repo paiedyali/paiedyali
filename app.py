@@ -271,6 +271,50 @@ def find_last_line_with_amount(text: str, include_patterns, exclude_patterns=Non
     return best_val, best_line
 
 
+
+def extract_net_paid(text):
+    """Read the final net payable label, including duplicated PDF glyphs."""
+    import unicodedata
+    def norm(line):
+        line = ''.join(c for c in unicodedata.normalize("NFKD", line.lower()) if not unicodedata.combining(c))
+        return line
+    def label(line):
+        n = norm(line)
+        # Quadra sometimes prints each letter twice in its highlighted footer.
+        if re.search(r"nneettt?\s+(aa\s+)?ppaa", n):
+            n = re.sub(r"([a-z])\1", r"\1", n)
+        return n
+    lines = [l.strip() for l in (text or "").splitlines() if l.strip()]
+    money = r"[-−]?\d+(?:[ \u00a0\u202f]\d{3})*[.,]\d{2}"
+    candidates = []
+    for i, line in enumerate(lines):
+        n = label(line)
+        m = re.search(r"\bnet\s+(?:paye\b|a\s+payer\b|a\s+verser\b)", n)
+        if not m or re.search(r"\b(?:avant|imposable|social|cumul|theorique)\b", n):
+            continue
+        tail = n[m.end():]
+        vals = re.findall(money, tail)
+        if len(vals) == 1:
+            candidates.append((to_float_fr(vals[0].replace("−","-").replace("\u202f","")), line))
+        elif not vals:
+            for nxt in lines[i+1:i+4]:
+                if re.fullmatch(r"_*\s*(?:sans\s+)?convention\s+collective\s*_*\s*", norm(nxt)):
+                    continue
+                match = re.fullmatch(r"("+money+r")\s*(?:€|eur)?", norm(nxt))
+                if match:
+                    candidates.append((to_float_fr(match.group(1).replace("−","-").replace("\u202f","")), line+" | "+nxt))
+                break
+    return candidates[-1] if candidates else (None, None)
+
+def extract_employee_gross(text):
+    # Prefer the first monetary amount after SALAIRE BRUT, not the sidebar or abated base.
+    for line in (text or "").splitlines():
+        match = re.match(r"^\s*salaire\s+brut\b\s*([-−]?\d+(?:[ \u00a0\u202f]\d{3})*[.,]\d{2})(?!\d)", line, re.I)
+        if match:
+            return to_float_fr(match.group(1).replace("−","-").replace("\u202f","")), line
+    return find_last_line_with_amount(text,[r"^\s*(?:total\s+)?brut\b"],[r"net",r"imposable",r"abattu",r"cumul",r"csg",r"crds"])
+
+
 def eur(v):
     if v is None:
         return "-"
@@ -1525,17 +1569,9 @@ def run_full_analysis(file_obj: io.BytesIO, dpi_full: int, used_ocr_partial: boo
     # Variables communes
     period, period_line = extract_period(text)
 
-    brut, brut_line = find_last_line_with_amount(
-        text,
-        include_patterns=[r"salaire\s+brut", r"\bbrut\b"],
-        exclude_patterns=[r"net", r"imposable", r"csg", r"crds"],
-    )
+    brut, brut_line = extract_employee_gross(text)
 
-    net_paye, net_paye_line = find_last_line_with_amount(
-        text,
-        include_patterns=[r"net\s+paye", r"net\s+payé", r"net\s+à\s+payer", r"net\s+a\s+payer"],
-        exclude_patterns=[r"avant\s+imp", r"imposable"],
-    )
+    net_paye, net_paye_line = extract_net_paid(text)
 
     pas, pas_line = find_last_line_with_amount(
         text,
@@ -1805,16 +1841,8 @@ if uploaded is not None:
     st.success("Votre bulletin est lisible : la lecture automatique a fonctionné.")
     st.markdown("### Votre aperçu gratuit")
     # Ces chiffres sont extraits du texte brut. Ils ne constituent pas une vérification de paie.
-    brut_est, _ = find_last_line_with_amount(
-        text_partial,
-        include_patterns=[r"salaire\s+brut", r"\bbrut\b"],
-        exclude_patterns=[r"net", r"imposable", r"csg", r"crds"],
-    )
-    net_est, _ = find_last_line_with_amount(
-        text_partial,
-        include_patterns=[r"net\s+paye", r"net\s+payé", r"net\s+à\s+payer", r"net\s+a\s+payer"],
-        exclude_patterns=[r"avant\s+imp", r"imposable"],
-    )
+    brut_est, _ = extract_employee_gross(text_partial)
+    net_est, _ = extract_net_paid(text_partial)
     if brut_est is not None or net_est is not None:
         col_brut, col_net = st.columns(2)
         with col_brut:
@@ -1843,16 +1871,8 @@ elif st.session_state.get("uploaded_buffer"):
         # Estimation rapide : brut / net (extraction depuis le texte partiel)
         partial_text_val = st.session_state.get("partial_text", "")
 
-        brut_est, brut_line = find_last_line_with_amount(
-            partial_text_val,
-            include_patterns=[r"salaire\s+brut", r"\bbrut\b"],
-            exclude_patterns=[r"net", r"imposable", r"csg", r"crds"],
-        )
-        net_est, net_line = find_last_line_with_amount(
-            partial_text_val,
-            include_patterns=[r"net\s+paye", r"net\s+payé", r"net\s+à\s+payer", r"net\s+a\s+payer"],
-            exclude_patterns=[r"avant\s+imp", r"imposable"],
-        )
+        brut_est, brut_line = extract_employee_gross(partial_text_val)
+        net_est, net_line = extract_net_paid(partial_text_val)
 
         st.markdown("### Estimation rapide")
         col_a, col_b = st.columns(2)
