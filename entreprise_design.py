@@ -51,7 +51,30 @@ def brand(st, employee=False):
     st.markdown("[Espace entreprises](?espace=entreprise) · [Site PaieDyali](https://paiedyali.fr/)" if employee else "[Centre d’aide](?espace=entreprise&aide=1) · [Site PaieDyali](https://paiedyali.fr/)")
 
 def auth_hero(st):
-    st.markdown('<section class="pd-hero"><div style="font-size:.7rem;letter-spacing:.15em;color:#a9d2ce">LA PAIE SOUS UN NOUVEL ANGLE</div><h2>Chaque salarié.<br>Chaque organisme.<br>Chaque euro.</h2><p>Comprenez vos charges de personnel en quelques instants.</p><div class="pd-demo"><small>Coût global employeur — exemple fictif</small><strong>26 800,00 €</strong><div class="pd-bars">'+''.join('<i style="height:'+str(h)+'%"></i>' for h in [48,61,55,78,65,91,73,85])+'</div><small>8 salariés analysés · Données de démonstration</small></div><p>Vos bulletins ne sont pas archivés.</p></section>',unsafe_allow_html=True)
+    rows = [
+        ("URSSAF",790,"#117a75"),("Retraite",420,"#537f9a"),
+        ("Mutuelle",80,"#77b6a8"),("Prévoyance",45,"#aac6d1"),
+        ("Autres",15,"#b9cbd0"),
+    ]
+    breakdown = "".join(
+        '<div style="margin:.65rem 0"><div style="display:flex;justify-content:space-between;gap:10px;font-size:.88rem"><span>'+name+'</span><b>'+str(amount)+',00 €</b></div>'
+        '<div style="height:7px;background:#edf1f3;border-radius:8px;margin-top:5px"><div style="height:7px;border-radius:8px;background:'+color+';width:'+str(round(amount/1350*100,2))+'%"></div></div></div>'
+        for name,amount,color in rows
+    )
+    st.markdown(
+        '<section class="pd-hero"><div style="font-size:.7rem;letter-spacing:.15em;color:#a9d2ce">LA PAIE SOUS UN NOUVEL ANGLE</div>'
+        '<h2>Chaque salarié.<br>Chaque organisme.<br>Chaque euro.</h2>'
+        '<p>Découvrez le coût de chaque salarié et la répartition de ses cotisations sociales par organisme, directement à partir de vos bulletins PDF.</p>'
+        '<div class="pd-demo"><div style="display:flex;justify-content:space-between;gap:8px"><b>Salarié 001</b><small>Exemple fictif</small></div>'
+        '<small>Coût total employeur</small><strong>3 350,00 €</strong>'
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0;padding:10px 0;border-bottom:1px solid #dce6e9">'
+        '<div><small>Salaire brut</small><br><b>2 500,00 €</b></div><div><small>Cotisations patronales</small><br><b>850,00 €</b></div></div>'
+        '<b>Cotisations par organisme</b>'+breakdown+
+        '<div style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid #dce6e9;padding-top:10px"><b>Total des cotisations</b><b style="color:#117a75">1 350,00 €</b></div>'
+        '<small>Parts salariales et patronales · Données fictives</small></div>'
+        '<p>✓ Un détail précis pour chaque salarié<br>✓ Une synthèse globale pour votre entreprise<br>✓ Vos bulletins ne sont pas archivés.</p></section>',
+        unsafe_allow_html=True,
+    )
 
 ARTICLES = (
 ("Mon compte","Je ne parviens pas à me connecter","Vérifiez votre adresse e-mail et votre mot de passe. Confirmez votre adresse via le lien reçu. Si nécessaire, utilisez Mot de passe oublié. Après plusieurs tentatives, patientez avant de réessayer."),
