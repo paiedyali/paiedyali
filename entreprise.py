@@ -779,9 +779,10 @@ for p in people.values():
         employee_ta=annual_ta(p)
         sal=sum(v[0] for v in g.values())
         pat=sum(v[1] for v in g.values())
-        cost_col, share_col=st.columns(2)
-        cost_col.metric("Coût employeur du salarié",euro(p["cout"]) if p["cout"] is not None else "Non déterminé")
-        share_col.metric("Part du coût total de l’entreprise",pct(p["cout"],cout_global) if p["cout"] is not None else "Non déterminé")
+        # Reuse existing validated amounts; the card only changes presentation.
+        individual_cost=escape(euro(p["cout"]) if p["cout"] is not None else "Non déterminé")
+        individual_share=escape(pct(p["cout"],cout_global) if p["cout"] is not None else "Non déterminé")
+        st.markdown('<div style="background:#15354a;color:white;border-radius:14px;padding:20px;margin:8px 0 16px"><div style="font-size:.78rem;letter-spacing:.08em;color:#a9d2ce;font-weight:700">COÛT EMPLOYEUR DU SALARIÉ</div><div style="font-size:clamp(1.6rem,4vw,2.5rem);font-weight:750;line-height:1.4;color:white">'+individual_cost+'</div><div style="color:#d3e6e8;font-size:.9rem">Part du coût global des salariés analysés : '+individual_share+'</div></div>',unsafe_allow_html=True)
         if p["estimated_split"] is not None:
             x=p["estimated_split"]
             st.info("Réduction générale estimée : URSSAF "+euro(x["urssaf"])+
@@ -792,14 +793,17 @@ for p in people.values():
                 st.caption("Méthode : "+p.get("split_method","non déterminée")+
                            " · Taux T1 patronal observé : "+
                            str(p.get("observed_t1_rate") or "non identifié")+" %.")
-        a,b,c=st.columns(3)
-        a.metric("Net à payer",euro(p["net"]) if p["net"] is not None else "Non déterminé")
-        if p["net"] is None:
-            st.caption("Net à payer absent de la lecture du PDF (pages : "+", ".join(map(str,p["pages"]))+").")
-        b.metric("Salaire brut",euro(p["brut"]) if p["brut"] is not None else "Non déterminé")
         p_incomplete=(p["delta"] is None or abs(p["delta"])>1) or ((p["brut"] or 0)>0 and not (p["lines"] or p["unknown"]))
         p_collector_uncertain="REDUCTION_MIXTE" in p["groups"]
-        c.metric("Cotisations sociales totales",euro(sal+pat) if not p_incomplete else "À vérifier")
+        a,b=st.columns(2)
+        a.metric("Salaire brut",euro(p["brut"]) if p["brut"] is not None else "Non déterminé")
+        b.metric("Cotisations patronales",euro(pat) if not p_incomplete else "À vérifier")
+        a,b=st.columns(2)
+        a.metric("Net à payer",euro(p["net"]) if p["net"] is not None else "Non déterminé")
+        b.metric("Cotisations salariales",euro(sal) if not p_incomplete else "À vérifier")
+        if p["net"] is None:
+            st.caption("Net à payer absent de la lecture du PDF (pages : "+", ".join(map(str,p["pages"]))+").")
+        st.metric("Cotisations sociales totales",euro(sal+pat) if not p_incomplete else "À vérifier")
         if p["pas"] is not None:
             st.metric("DGFiP — prélèvement à la source",euro(p["pas"]))
             if not p_incomplete:
@@ -845,6 +849,17 @@ for p in people.values():
                                "Patronales":"—",
                                "Total à reverser":euro(sal+pat+p["pas"]-employee_ta),
                                "Part des cotisations":"—"})
+            # Do not depict a misleading share for unresolved or negative contributions.
+            individual_groups=[(LABELS[cat],sum(g[cat])-(employee_ta if cat=="URSSAF" else 0),color)
+                               for cat,color in zip(CATEGORIES,["#117a75","#537f9a","#aac6d1","#77b6a8","#b9cbd0"])]
+            if employee_ta:
+                individual_groups.append(("Solde TA (annuel)",employee_ta,"#d8a35b"))
+            if sal+pat>0 and all(amount>=0 for _,amount,_ in individual_groups) and sum(amount for _,amount,_ in individual_groups)==sal+pat:
+                individual_bars=[]
+                for label,amount,color in individual_groups:
+                    individual_bars.append(f'<div style="margin:10px 0"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#15354a;font-size:.9rem"><span>{escape(label)}</span><b>{escape(euro(amount))} · {escape(pct(amount,sal+pat))}</b></div><div style="height:8px;background:#e5eef0;border-radius:8px;margin-top:5px;overflow:hidden"><div style="height:8px;width:{amount*100/(sal+pat):.6f}%;background:{color};border-radius:8px"></div></div></div>')
+                qualifier="Ventilation indicative — vérifier les organismes." if p["estimated_split"] is not None or p["unknown"] or p["collector_ambiguity"] else "Parts salariales et patronales, hors PAS."
+                st.markdown('<div style="background:white;border:1px solid #dce6e9;border-radius:14px;padding:18px;color:#15354a"><b>Répartition des cotisations sociales du salarié</b>'+''.join(individual_bars)+'<div style="color:#536a79;font-size:.8rem;margin-top:12px">'+escape(qualifier)+'</div></div>',unsafe_allow_html=True)
             st.dataframe(detail,hide_index=True,use_container_width=True)
             st.caption("Part des cotisations = cotisations de cet organisme / cotisations totales du salarié. « — » si le total est nul.")
         if p["delta"]==0 and not p_incomplete:
