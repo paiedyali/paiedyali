@@ -4,10 +4,21 @@ from decimal import Decimal
 from collections import defaultdict
 import streamlit as st
 from reduction_2026 import observed_t1_rate, estimate_standard_split
-st.title("PaieDyali Entreprise")
-st.caption("Pilote Quadra — accès réservé. Analyse des bulletins PDF originaux, sans saisie manuelle.")
+from entreprise_design import brand, help_page
+if st.query_params.get("aide")=="1":
+    help_page(st)
+    st.stop()
+brand(st)
 from entreprise_subscription import require_subscription
 subscribed_siren, max_employees = require_subscription()
+st.title("Votre tableau de bord")
+st.caption("Nouvelle analyse · PDF original Quadra")
+with st.sidebar:
+    st.markdown("### PaieDyali Entreprises")
+    st.caption("SIREN : "+subscribed_siren)
+    st.markdown("**Votre espace**")
+    st.markdown("[Centre d’aide](?espace=entreprise&aide=1) · [Contact](mailto:contact@paiedyali.fr)")
+    st.caption("Vos résultats sont disponibles pendant cette analyse uniquement.")
 st.info("Importez les bulletins d'une même entreprise (SIREN) et d'un même mois, y compris plusieurs établissements. Le rapport couvre uniquement les bulletins importés. Les montants par organisme sont indicatifs et ne constituent pas un état de règlement.")
 MONEY=re.compile(r"-?\d+\.\d{2,4}")
 # Codes de rubrique variables selon le dossier : E, EQ, EW, E_, SW.
@@ -565,7 +576,7 @@ for person in people.values():
                         "Statut":" ; ".join(reasons) if reasons else "Rapproché"})
 repartition_incomplete=contributions_incomplete
 
-st.subheader("Synthèse de la société")
+st.header("Vue d’ensemble")
 st.caption("SIREN : "+subscribed_siren+" · Établissements : "+str(len({key[0] for key in people}))+" · Période : "+next(iter(people))[1])
 all_cost_known=all(p["cout"] is not None for p in people.values())
 all_net_known=all(p["net"] is not None for p in people.values())
@@ -820,7 +831,7 @@ for p in people.values():
             with st.expander("Anomalies techniques"):
                 st.dataframe([{**x,"sal":euro(x["sal"]),"pat":euro(x["pat"])} for x in p["unknown"]],hide_index=True,use_container_width=True)
 
-st.subheader("Rapport client PDF")
+st.header("Vos rapports et exports")
 pdf_allowed=(not contributions_incomplete
              and all_cost_known and all_net_known and all_pas_known)
 if pdf_allowed:

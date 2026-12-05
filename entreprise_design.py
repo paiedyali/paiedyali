@@ -1,0 +1,75 @@
+"""Shared enterprise-only visual identity and public help."""
+import unicodedata
+
+CSS = """
+<style>
+:root { --pd-navy:#15354a; --pd-teal:#117a75; --pd-muted:#536a79; }
+[data-testid="stAppViewContainer"] {background:#f6f9fa;color:#15354a;}
+[data-testid="stHeader"] {background:#f6f9fa;}
+[data-testid="stSidebar"] {background:#edf6f5;border-right:1px solid #dce6e9;}
+[data-testid="stSidebar"] p,[data-testid="stSidebar"] label {color:#15354a;}
+.block-container {max-width:1280px;padding-top:2.5rem;padding-bottom:3rem;}
+h1,h2,h3 {color:#15354a;letter-spacing:-.025em;}
+[data-testid="stMetric"] {background:white;border:1px solid #dce6e9;border-radius:14px;padding:1.1rem;}
+[data-testid="stMetricValue"] {color:#15354a;font-weight:650;font-size:clamp(1.25rem,2.5vw,2rem);}
+[data-testid="stForm"] {background:white;border:1px solid #dce6e9;border-radius:16px;padding:1.3rem;}
+[data-testid="stExpander"] {background:white;border-radius:12px;}
+[data-testid="stFileUploader"] {background:white;border:1px solid #dce6e9;border-radius:14px;padding:1rem;}
+button[kind="primary"],[data-testid="stFormSubmitButton"] button {background:#117a75!important;color:white!important;border-color:#117a75!important;border-radius:9px;}
+.pd-brand {font-size:1.65rem;font-weight:800;color:#15354a;letter-spacing:-.045em;}
+.pd-brand span {color:#117a75;}
+.pd-kicker {color:#536a79;font-size:.72rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;}
+.pd-hero {background:#15354a;color:white;border-radius:20px;padding:2rem;min-height:340px;}
+.pd-hero h2 {color:white;font-size:clamp(1.7rem,3vw,2.6rem);line-height:1.15;}
+.pd-hero p {color:#d3e6e8;}
+.pd-demo {background:#fff;color:#15354a;border-radius:14px;padding:1.2rem;margin:1.4rem 0;}
+.pd-demo strong {font-size:1.9rem;display:block;color:#15354a;}
+.pd-bars {display:flex;align-items:flex-end;gap:8px;height:75px;margin:1rem 0;}
+.pd-bars i {display:block;flex:1;background:#b9d9d5;border-radius:4px 4px 0 0;}
+.pd-bars i:last-child {background:#117a75;}
+@media(max-width:700px){.block-container{padding-top:1rem;padding-left:1rem;padding-right:1rem}.pd-hero{min-height:0;padding:1.25rem}}
+</style>
+"""
+def brand(st):
+    st.markdown(CSS,unsafe_allow_html=True)
+    st.markdown('<div class="pd-brand">Paie<span>Dyali</span></div><div class="pd-kicker">Espace entreprises</div>',unsafe_allow_html=True)
+    st.markdown("[Centre d’aide](?espace=entreprise&aide=1) · [Site PaieDyali](https://paiedyali.fr/)")
+
+def auth_hero(st):
+    st.markdown('<section class="pd-hero"><div style="font-size:.7rem;letter-spacing:.15em;color:#a9d2ce">LA PAIE SOUS UN NOUVEL ANGLE</div><h2>Chaque salarié.<br>Chaque organisme.<br>Chaque euro.</h2><p>Comprenez vos charges de personnel en quelques instants.</p><div class="pd-demo"><small>Coût global employeur — exemple fictif</small><strong>26 800,00 €</strong><div class="pd-bars">'+''.join('<i style="height:'+str(h)+'%"></i>' for h in [48,61,55,78,65,91,73,85])+'</div><small>8 salariés analysés · Données de démonstration</small></div><p>Vos bulletins ne sont pas archivés.</p></section>',unsafe_allow_html=True)
+
+ARTICLES = (
+("Mon compte","Je ne parviens pas à me connecter","Vérifiez votre adresse e-mail et votre mot de passe. Confirmez votre adresse via le lien reçu. Si nécessaire, utilisez Mot de passe oublié. Après plusieurs tentatives, patientez avant de réessayer."),
+("Mon compte","Je n’ai pas reçu le lien de confirmation","Vérifiez les courriers indésirables et l’adresse utilisée. Demandez un nouveau lien depuis la page de connexion. Seul le dernier lien non expiré est à utiliser ; sa validité est d’une heure."),
+("Mon compte","J’ai oublié mon mot de passe","Choisissez Mot de passe oublié, renseignez votre adresse, puis utilisez le lien reçu pour définir un mot de passe de 12 caractères minimum."),
+("Mon abonnement","Quels sont les tarifs ?","Les formules mensuelles HT sont 25 €, 35 €, 49 €, 79 € et 119 € selon l’effectif total. L’offre de lancement, sous réserve de disponibilité, est de 19 €, 26 €, 37 €, 59 € et 89 € pendant six mois. Un abonnement par SIREN."),
+("Mon abonnement","Paiement, facture et résiliation","Depuis Gérer mon abonnement, accédez au portail de facturation pour retrouver vos factures, modifier votre moyen de paiement ou arrêter le renouvellement. Un paiement en attente ne débloque pas les analyses."),
+("Mon entreprise","Mon SIRET change ou j’ai plusieurs établissements","Votre abonnement est rattaché au SIREN à neuf chiffres. Les SIRET de tous vos établissements doivent commencer par ce même SIREN. La tranche couvre l’effectif total de votre entreprise."),
+("Mes bulletins","Quels fichiers importer ?","Importez un PDF original Quadra, lisible, de 15 Mo maximum et 70 pages maximum, pour un seul mois et un seul SIREN. Plusieurs établissements peuvent figurer dans le même PDF. Silae n’est pas encore proposé dans cette version."),
+("Mes bulletins","Pourquoi mon fichier est-il refusé ?","Vérifiez le format original Quadra, le SIREN, la période, la taille du PDF et l’effectif souscrit. Une page illisible ou incomplète peut empêcher l’analyse."),
+("Mes analyses","Comprendre les résultats et télécharger les rapports","La synthèse distingue coût employeur, cotisations et prélèvement à la source. Les ventilations estimatives sont signalées. Les résultats ne remplacent pas les états officiels. Les exports sont disponibles lorsque les contrôles de rapprochement le permettent."),
+("Confidentialité","Que deviennent mes bulletins ?","Les PDF sont traités temporairement en mémoire. Aucun historique durable des bulletins ou des rapports n’est constitué. Téléchargez vos résultats puis utilisez Terminer l’analyse et effacer les données. Ne transmettez pas de bulletins ou de mots de passe au support par e-mail."),
+)
+def normalize(value):
+    return ''.join(c for c in unicodedata.normalize("NFKD",value.casefold()) if not unicodedata.combining(c))
+def search_articles(query):
+    words=normalize(query).split()
+    return [a for a in ARTICLES if all(w in normalize(" ".join(a)) for w in words)]
+def help_page(st):
+    brand(st)
+    st.title("Comment pouvons-nous vous aider ?")
+    st.caption("Centre d’aide PaieDyali · accessible sans compte")
+    st.markdown("[Retour à l’espace client](?espace=entreprise)")
+    query=st.text_input("Rechercher une réponse",placeholder="Connexion, paiement, SIREN, PDF…")
+    matches=search_articles(query)
+    if not matches:
+        st.info("Aucun résultat. Essayez un autre mot ou contactez notre assistance.")
+    for category in dict.fromkeys(a[0] for a in matches):
+        st.subheader(category)
+        for _,title,body in [a for a in matches if a[0]==category]:
+            with st.expander(title):
+                st.write(body)
+    st.divider()
+    st.subheader("Besoin d’aide ?")
+    st.markdown("[Contacter l’assistance](mailto:contact@paiedyali.fr)")
+    st.caption("Ne joignez aucun bulletin de paie ni identifiant confidentiel à votre message.")
