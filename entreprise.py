@@ -583,12 +583,14 @@ all_net_known=all(p["net"] is not None for p in people.values())
 inferred_net=any(p["net_source"]=="calcul net avant PAS - PAS" for p in people.values())
 all_pas_known=all(p["pas"] is not None for p in people.values())
 total_pas=sum(p["pas"] for p in people.values()) if all_pas_known else None
-cout_global=sum(p["cout"] for p in people.values()) if all_cost_known else None
+def monthly_employee_cost(person):
+    return person["cout"]-annual_ta(person) if person["cout"] is not None else None
+cout_global=sum(monthly_employee_cost(p) for p in people.values()) if all_cost_known else None
 net_global=sum(p["net"] for p in people.values()) if all_net_known else None
 # Visual hierarchy only: all values come from the existing analysis.
 from html import escape
 cost_display=escape(euro(cout_global) if all_cost_known else "Non déterminé")
-st.markdown('<div style="background:#15354a;color:white;border-radius:16px;padding:24px;margin:8px 0 16px"><div style="font-size:.8rem;letter-spacing:.08em;color:#a9d2ce;font-weight:700">COÛT GLOBAL EMPLOYEUR</div><div style="font-size:clamp(1.6rem,4vw,2.8rem);font-weight:750;line-height:1.4;color:white">'+cost_display+'</div><div style="color:#d3e6e8;font-size:.85rem">Ensemble des bulletins analysés</div></div>',unsafe_allow_html=True)
+st.markdown('<div style="background:#15354a;color:white;border-radius:16px;padding:24px;margin:8px 0 16px"><div style="font-size:.8rem;letter-spacing:.08em;color:#a9d2ce;font-weight:700">COÛT GLOBAL EMPLOYEUR DU MOIS</div><div style="font-size:clamp(1.6rem,4vw,2.8rem);font-weight:750;line-height:1.4;color:white">'+cost_display+'</div><div style="color:#d3e6e8;font-size:.85rem">Ensemble des bulletins analysés</div></div>',unsafe_allow_html=True)
 a,b=st.columns(2)
 a.metric("Masse salariale brute",euro(total_brut))
 b.metric("Net total à payer",euro(net_global) if all_net_known else "Non déterminé")
@@ -596,12 +598,12 @@ with st.expander("Détail technique des cotisations",expanded=False):
     a,b=st.columns(2)
     a.metric("Cotisations patronales",euro(total_patronal_classes) if not contributions_incomplete else "À vérifier")
     b.metric("Cotisations salariales",euro(total_salarial_classes) if not contributions_incomplete else "À vérifier")
-st.metric("Cotisations sociales totales",euro(total_salarial_classes+total_patronal_classes) if not contributions_incomplete else "À vérifier")
+st.metric("Cotisations sociales du mois",euro(total_salarial_classes+total_patronal_classes-solde_ta) if not contributions_incomplete else "À vérifier")
 if all_pas_known:
     st.metric("DGFiP — prélèvement à la source (PAS)",euro(total_pas))
 else:
     st.warning("Prélèvement à la source non identifiable pour au moins un salarié.")
-st.caption("Cotisations sociales totales : salariales + patronales, hors prélèvement à la source. Les cotisations salariales sont déjà incluses dans les salaires bruts.")
+st.caption("Cotisations sociales du mois : salariales + patronales, hors PAS et solde TA annuel. Les cotisations salariales sont déjà incluses dans les salaires bruts.")
 if not all_cost_known or not all_net_known:
     st.warning("Un ou plusieurs montants nets ou coûts employeur ne sont pas identifiables dans les bulletins : les totaux concernés ne sont pas affichés.")
 if not all_net_known:
@@ -630,27 +632,27 @@ elif collector_uncertain:
 if all_cost_known and cout_global>0:
     st.subheader("Classement des salariés par coût employeur")
     rank_rows=[{"Salarié":p["nom"] or "Matricule "+p["mat"],"Matricule":p["mat"],"SIRET":p["siret"],
-                "Coût employeur":euro(p["cout"]),"Part du coût global":pct(p["cout"],cout_global)}
-               for p in sorted(people.values(),key=lambda p:p["cout"],reverse=True)]
+                "Coût employeur":euro(monthly_employee_cost(p)),"Part du coût global":pct(monthly_employee_cost(p),cout_global)}
+               for p in sorted(people.values(),key=monthly_employee_cost,reverse=True)]
     rank_rows.append({"Salarié":"TOTAL","Matricule":"","Coût employeur":euro(cout_global),"Part du coût global":"100,00 %"})
     # Presentation only: reuse the existing employer cost and global denominator.
     from html import escape
-    ranked_people=sorted(people.values(),key=lambda p:p["cout"],reverse=True)
-    if all(p["cout"]>=0 for p in ranked_people):
+    ranked_people=sorted(people.values(),key=monthly_employee_cost,reverse=True)
+    if all(monthly_employee_cost(p)>=0 for p in ranked_people):
         cost_bars=[]
         for person in ranked_people:
             label=escape((person["nom"] or "Matricule "+person["mat"])+" · "+person["mat"])
-            amount=escape(euro(person["cout"]))
-            share=escape(pct(person["cout"],cout_global))
-            width=person["cout"]*100/cout_global
+            amount=escape(euro(monthly_employee_cost(person)))
+            share=escape(pct(monthly_employee_cost(person),cout_global))
+            width=monthly_employee_cost(person)*100/cout_global
             cost_bars.append(f'<div style="margin:12px 0"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#15354a;font-size:.9rem"><span>{label}</span><b>{amount} · {share}</b></div><div style="height:9px;background:#e5eef0;border-radius:8px;margin-top:5px"><div style="height:9px;width:{width:.4f}%;background:#117a75;border-radius:8px"></div></div></div>')
         st.markdown('<div style="background:white;border:1px solid #dce6e9;border-radius:14px;padding:18px;color:#15354a"><b>Répartition du coût employeur</b>'+''.join(cost_bars)+'</div>',unsafe_allow_html=True)
     st.caption("Part du coût global = coût du salarié / coût total employeur × 100. Le tableau récapitulatif figure plus bas.")
 
 if not contributions_incomplete and all_pas_known:
-    st.metric("Total à verser aux organismes et à la DGFiP",
-              euro(total_salarial_classes+total_patronal_classes+total_pas))
-    st.caption("Ce total inclut les cotisations sociales et le PAS fiscal. Ne pas ajouter une deuxième fois le PAS au coût employeur ni au net déjà prélevé.")
+    st.metric("Total mensuel à verser aux organismes et à la DGFiP",
+              euro(total_salarial_classes+total_patronal_classes+total_pas-solde_ta))
+    st.caption("Ce total inclut les cotisations sociales du mois et le PAS fiscal, hors solde TA annuel. Ne pas ajouter une deuxième fois le PAS au coût employeur ni au net déjà prélevé.")
 
 if contributions_incomplete or has_unknown:
     st.subheader("Diagnostic du dossier")
@@ -793,18 +795,18 @@ for person in people.values():
                          "Matricule":person["mat"],"SIRET":person["siret"],
                          "Brut":display_amount(person["brut"]),
                          "Net à verser":display_amount(person["net"]),
-                         "Cotisations sociales":euro(sum(sum(v) for v in groups.values())) if known else "À vérifier",
+                         "Cotisations sociales":euro(sum(sum(v) for v in groups.values())-annual_ta(person)) if known else "À vérifier",
                          "PAS":display_amount(person["pas"]),
-                         "Coût employeur":display_amount(person["cout"]),
-                         "Part du coût global":pct(person["cout"],cout_global) if person["cout"] is not None else "—"})
+                         "Coût employeur":display_amount(monthly_employee_cost(person)),
+                         "Part du coût global":pct(monthly_employee_cost(person),cout_global) if person["cout"] is not None else "—"})
 summary_rows.append({"Salarié":"TOTAL","Matricule":"","SIRET":"",
                      "Brut":euro(total_brut) if all(p["brut"] is not None for p in people.values()) else "Non déterminé",
                      "Net à verser":display_amount(net_global),
-                     "Cotisations sociales":euro(total_salarial_classes+total_patronal_classes) if not contributions_incomplete else "À vérifier",
+                     "Cotisations sociales":euro(total_salarial_classes+total_patronal_classes-solde_ta) if not contributions_incomplete else "À vérifier",
                      "PAS":display_amount(total_pas),"Coût employeur":display_amount(cout_global),
                      "Part du coût global":pct(cout_global,cout_global) if cout_global is not None else "—"})
 st.dataframe(summary_rows if multiple_establishments else [{k:v for k,v in row.items() if k!="SIRET"} for row in summary_rows],hide_index=True,use_container_width=True)
-st.caption("Cotisations sociales : total salarial et patronal, hors PAS. Montants comptabilisés sur les bulletins, solde TA annuel inclus le cas échéant.")
+st.caption("Coûts employeur et cotisations mensuels, hors solde TA annuel. Cotisations salariales et patronales cumulées, hors PAS.")
 st.subheader("Cotisations par salarié et par organisme")
 if contributions_incomplete or collector_uncertain:
     st.warning("Ventilation par organisme non disponible : des montants restent à rapprocher ou une réduction générale reste à répartir. Consultez les détails individuels.")
@@ -816,15 +818,15 @@ else:
         row={"Salarié":person["nom"] or "Matricule "+person["mat"],"Matricule":person["mat"],"SIRET":person["siret"]}
         row.update({LABELS[cat]:euro(sum(groups[cat])-(annual if cat=="URSSAF" else 0)) for cat in CATEGORIES})
         if solde_ta: row["Solde TA annuel"]=euro(annual)
-        row["Total social"]=euro(sum(sum(v) for v in groups.values()))
+        row["Total social mensuel"]=euro(sum(sum(v) for v in groups.values())-annual)
         organism_rows.append(row)
     row={"Salarié":"TOTAL","Matricule":"","SIRET":""}
     row.update({LABELS[cat]:euro(sum(company[cat])-(solde_ta if cat=="URSSAF" else 0)) for cat in CATEGORIES})
     if solde_ta: row["Solde TA annuel"]=euro(solde_ta)
-    row["Total social"]=euro(total_salarial_classes+total_patronal_classes)
+    row["Total social mensuel"]=euro(total_salarial_classes+total_patronal_classes-solde_ta)
     organism_rows.append(row)
     st.dataframe(organism_rows if multiple_establishments else [{k:v for k,v in row.items() if k!="SIRET"} for row in organism_rows],hide_index=True,use_container_width=True)
-    st.caption("Montants cumulés, hors PAS. Le solde TA annuel est isolé lorsqu'il existe.")
+    st.caption("Montants mensuels hors PAS et solde TA annuel. Le solde annuel est affiché séparément.")
     if estimated_collector or has_unknown or ambiguous_collector:
         st.warning("Ventilation indicative : certains rattachements ou réductions restent à vérifier. Ne constitue pas un état officiel de règlement.")
 
@@ -836,9 +838,9 @@ for p in people.values():
         sal=sum(v[0] for v in g.values())
         pat=sum(v[1] for v in g.values())
         # Reuse existing validated amounts; the card only changes presentation.
-        individual_cost=escape(euro(p["cout"]) if p["cout"] is not None else "Non déterminé")
-        individual_share=escape(pct(p["cout"],cout_global) if p["cout"] is not None else "Non déterminé")
-        st.markdown('<div style="background:#15354a;color:white;border-radius:14px;padding:20px;margin:8px 0 16px"><div style="font-size:.78rem;letter-spacing:.08em;color:#a9d2ce;font-weight:700">COÛT EMPLOYEUR DU SALARIÉ</div><div style="font-size:clamp(1.6rem,4vw,2.5rem);font-weight:750;line-height:1.4;color:white">'+individual_cost+'</div><div style="color:#d3e6e8;font-size:.9rem">Part du coût global des salariés analysés : '+individual_share+'</div></div>',unsafe_allow_html=True)
+        individual_cost=escape(euro(monthly_employee_cost(p)) if p["cout"] is not None else "Non déterminé")
+        individual_share=escape(pct(monthly_employee_cost(p),cout_global) if p["cout"] is not None else "Non déterminé")
+        st.markdown('<div style="background:#15354a;color:white;border-radius:14px;padding:20px;margin:8px 0 16px"><div style="font-size:.78rem;letter-spacing:.08em;color:#a9d2ce;font-weight:700">COÛT EMPLOYEUR DU SALARIÉ — MOIS</div><div style="font-size:clamp(1.6rem,4vw,2.5rem);font-weight:750;line-height:1.4;color:white">'+individual_cost+'</div><div style="color:#d3e6e8;font-size:.9rem">Part du coût global des salariés analysés : '+individual_share+'</div></div>',unsafe_allow_html=True)
         if p["estimated_split"] is not None:
             x=p["estimated_split"]
             st.info("Réduction générale estimée : URSSAF "+euro(x["urssaf"])+
@@ -860,7 +862,7 @@ for p in people.values():
             b.metric("Cotisations salariales",euro(sal) if not p_incomplete else "À vérifier")
         if p["net"] is None:
             st.caption("Net à payer absent de la lecture du PDF (pages : "+", ".join(map(str,p["pages"]))+").")
-        st.metric("Cotisations sociales totales",euro(sal+pat) if not p_incomplete else "À vérifier")
+        st.metric("Cotisations sociales du mois",euro(sal+pat-employee_ta) if not p_incomplete else "À vérifier")
         if p["pas"] is not None:
             st.metric("DGFiP — prélèvement à la source",euro(p["pas"]))
             if not p_incomplete:
