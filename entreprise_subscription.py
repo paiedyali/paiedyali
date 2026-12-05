@@ -10,7 +10,7 @@ import stripe
 import streamlit as st
 from entreprise_catalogue import PLANS, PORTAL_CONFIGURATION, render_offer
 from entreprise_identity import connect, identity_ui
-from entreprise_schema import install_schema
+from entreprise_schema import install_schema, purge_expired_security_records
 from entreprise_billing import billing_ui, require_key, tax_options
 from entreprise_catalogue import billing_catalogue
 
@@ -61,6 +61,9 @@ def require_subscription():
         try:
             with connect() as connection:
                 install_schema(connection)
+                if not st.session_state.get('entreprise_security_purge_done'):
+                    purge_expired_security_records(connection)
+                    st.session_state['entreprise_security_purge_done']=True
             if not st.session_state.get("entreprise_identity"):
                 render_offer(st)
             row = identity_ui(st,base,password_ok)
