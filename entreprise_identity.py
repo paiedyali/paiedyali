@@ -200,7 +200,7 @@ def identity_ui(st,base,password_ok):
                         token=register(email,siren,company,pw,plan.maximum)
                         if token:
                             send_token(email,token,"verify",base)
-                        st.info("Si l’inscription est possible, un lien de confirmation vous sera envoyé. Vérifiez aussi les courriers indésirables. Si vous êtes déjà inscrit, utilisez le renvoi du lien.")
+                        st.info("**Confirmation de votre inscription**\n\nConsultez votre boîte de réception et vos courriers indésirables pour confirmer votre adresse e-mail. Si vous possédez déjà un compte, connectez-vous ou utilisez la rubrique Mot de passe oublié.")
                     except ValueError as exc: st.error(str(exc))
                     except (OSError,smtplib.SMTPException) as exc:
                         logger.warning("Entreprise SMTP: registration send failed; type=%s",type(exc).__name__)
