@@ -774,6 +774,7 @@ else:
     st.success("Contrôle patronal : "+euro(total_patronal_classes)+" calculés / "+
                euro(total_patronal)+" sur les bulletins. Écart : "+euro(total_patronal_classes-total_patronal)+".")
 
+multiple_establishments=len({key[0] for key in people})>1
 st.subheader("Détail des salariés")
 # Presentation only: reuse the same amounts and reconciliation checks.
 def display_amount(value):
@@ -802,7 +803,7 @@ summary_rows.append({"Salarié":"TOTAL","Matricule":"","SIRET":"",
                      "Cotisations sociales":euro(total_salarial_classes+total_patronal_classes) if not contributions_incomplete else "À vérifier",
                      "PAS":display_amount(total_pas),"Coût employeur":display_amount(cout_global),
                      "Part du coût global":pct(cout_global,cout_global) if cout_global is not None else "—"})
-st.dataframe(summary_rows,hide_index=True,use_container_width=True)
+st.dataframe(summary_rows if multiple_establishments else [{k:v for k,v in row.items() if k!="SIRET"} for row in summary_rows],hide_index=True,use_container_width=True)
 st.caption("Cotisations sociales : total salarial et patronal, hors PAS. Montants comptabilisés sur les bulletins, solde TA annuel inclus le cas échéant.")
 st.subheader("Cotisations par salarié et par organisme")
 if contributions_incomplete or collector_uncertain:
@@ -822,14 +823,14 @@ else:
     if solde_ta: row["Solde TA annuel"]=euro(solde_ta)
     row["Total social"]=euro(total_salarial_classes+total_patronal_classes)
     organism_rows.append(row)
-    st.dataframe(organism_rows,hide_index=True,use_container_width=True)
+    st.dataframe(organism_rows if multiple_establishments else [{k:v for k,v in row.items() if k!="SIRET"} for row in organism_rows],hide_index=True,use_container_width=True)
     st.caption("Montants cumulés, hors PAS. Le solde TA annuel est isolé lorsqu'il existe.")
     if estimated_collector or has_unknown or ambiguous_collector:
         st.warning("Ventilation indicative : certains rattachements ou réductions restent à vérifier. Ne constitue pas un état officiel de règlement.")
 
 st.subheader("Détail par salarié")
 for p in people.values():
-    with st.expander((p["nom"] or "Nom non reconnu")+" · Matricule "+p["mat"]+" · SIRET "+p["siret"],expanded=len(people)==1):
+    with st.expander((p["nom"] or "Nom non reconnu")+" · Matricule "+p["mat"]+(" · SIRET "+p["siret"] if multiple_establishments else ""),expanded=len(people)==1):
         g=category_totals(p)
         employee_ta=annual_ta(p)
         sal=sum(v[0] for v in g.values())
@@ -941,7 +942,7 @@ if pdf_allowed:
         g=category_totals(person)
         pdf_employees.append({
             "name":person["nom"] or "Matricule "+person["mat"],
-            "mat":person["mat"]+" · SIRET "+person["siret"],"gross":person["brut"] or 0,
+            "mat":person["mat"]+(" · SIRET "+person["siret"] if multiple_establishments else ""),"gross":person["brut"] or 0,
             "net":person["net"],"pas":person["pas"],"cost":person["cout"],
             "sal":sum(x[0] for x in g.values()),
             "pat":sum(x[1] for x in g.values()),
