@@ -301,6 +301,15 @@ def make_report(siret, period, employees, estimated=False, company_name=None, pr
         story.append(Paragraph("Document de synthèse de gestion établi à partir des bulletins "
             "importés. Ne remplace pas les états officiels des organismes.",styles["PDSmall"]))
 
+    # Keep accounting control figures available without crowding the employer dashboard.
+    story.append(Paragraph("Annexe technique — contrôle des cotisations",styles["PDSection"]))
+    story.append(Paragraph("Montants comptabilisés sur les bulletins, solde TA annuel inclus. Réservé au rapprochement comptable.",styles["PDSmall"]))
+    technical_rows=[[P("Périmètre","PDCellHead"),P("Salariales","PDCellHeadRight"),P("Patronales","PDCellHeadRight"),P("Total","PDCellHeadRight")]]
+    for e in ordered:
+        technical_rows.append([P(str(e["name"])+" - "+str(e["mat"])),P(fmt(e["sal"]),"PDCellRight"),P(fmt(e["pat"]),"PDCellRight"),P(fmt(e["sal"]+e["pat"]),"PDCellRight")])
+    technical_rows.append([P("TOTAL"),P(fmt(sal),"PDCellRight"),P(fmt(pat),"PDCellRight"),P(fmt(social),"PDCellRight")])
+    story.append(table(technical_rows,[69*mm,33*mm,33*mm,33*mm],total=True))
+
     def footer(canvas,doc):
         canvas.saveState()
         canvas.setStrokeColor(colors.HexColor("#D9E3E7"))
