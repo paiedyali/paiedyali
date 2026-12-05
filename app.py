@@ -273,38 +273,37 @@ def find_last_line_with_amount(text: str, include_patterns, exclude_patterns=Non
 
 
 def extract_net_paid(text):
-    """Read the final net payable label, including duplicated PDF glyphs."""
+    """Read final net payable, including Quadra footers with intervening convention labels."""
     import unicodedata
     def norm(line):
-        line = ''.join(c for c in unicodedata.normalize("NFKD", line.lower()) if not unicodedata.combining(c))
-        return line
-    def label(line):
-        n = norm(line)
-        # Quadra sometimes prints each letter twice in its highlighted footer.
-        if re.search(r"nneettt?\s+(aa\s+)?ppaa", n):
-            n = re.sub(r"([a-z])\1", r"\1", n)
+        n=''.join(c for c in unicodedata.normalize('NFKD',line.lower()) if not unicodedata.combining(c))
+        if re.search(r'\bnneett\s+',n):
+            n=re.sub(r'([a-z])\1',r'\1',n)
         return n
-    lines = [l.strip() for l in (text or "").splitlines() if l.strip()]
-    money = r"[-−]?\d+(?:[ \u00a0\u202f]\d{3})*[.,]\d{2}"
-    candidates = []
-    for i, line in enumerate(lines):
-        n = label(line)
-        m = re.search(r"\bnet\s+(?:paye\b|a\s+payer\b|a\s+verser\b)", n)
-        if not m or re.search(r"\b(?:avant|imposable|social|cumul|theorique)\b", n):
-            continue
-        tail = n[m.end():]
-        vals = re.findall(money, tail)
-        if len(vals) == 1:
-            candidates.append((to_float_fr(vals[0].replace("−","-").replace("\u202f","")), line))
+    money=r'[-−]?\d+(?:[ \u00a0\u202f]\d{3})*[.,]\d{2}'
+    def value(s): return float(s.replace('−','-').replace(' ','').replace('\u00a0','').replace('\u202f','').replace(',','.'))
+    lines=[l.strip() for l in (text or '').splitlines() if l.strip()]
+    candidates=[]
+    for i,line in enumerate(lines):
+        n=norm(line)
+        m=re.search(r'\bnet\s+(?:paye\b|a\s+payer\b|a\s+verser\b)',n)
+        if not m or re.search(r'\b(?:avant|imposable|social|cumul|theorique)\b',n): continue
+        tail=n[m.end():]
+        vals=re.findall(money,tail)
+        if len(vals)==1:
+            candidates.append((value(vals[0]),line))
         elif not vals:
-            for nxt in lines[i+1:i+4]:
-                if re.fullmatch(r"_*\s*(?:sans\s+)?convention\s+collective\s*_*\s*", norm(nxt)):
-                    continue
-                match = re.fullmatch(r"("+money+r")\s*(?:€|eur)?", norm(nxt))
+            convention=False
+            for nxt in lines[i+1:i+5]:
+                clean=norm(nxt).strip('_ ')
+                match=re.fullmatch(r'('+money+r')\s*(?:€|eur)?',clean)
                 if match:
-                    candidates.append((to_float_fr(match.group(1).replace("−","-").replace("\u202f","")), line+" | "+nxt))
+                    candidates.append((value(match.group(1)),line+' | '+nxt));break
+                if re.match(r'^(?:sans\s+)?convention\s+col{1,2}ective\b',clean):
+                    convention=True;continue
+                if convention and re.fullmatch(r'\([^\d]+\)',clean): continue
                 break
-    return candidates[-1] if candidates else (None, None)
+    return candidates[-1] if candidates else (None,None)
 
 def extract_employee_gross(text):
     # Prefer the first monetary amount after SALAIRE BRUT, not the sidebar or abated base.
