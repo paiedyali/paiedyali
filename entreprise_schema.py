@@ -58,3 +58,10 @@ def install_schema(connection):
         connection.execute("CREATE SCHEMA IF NOT EXISTS "+schema)
         connection.execute("SET LOCAL search_path TO "+schema)
         connection.execute(CREATE_SCHEMA)
+
+
+def purge_expired_security_records(connection):
+    """Only expired transient records; never delete accounts or billing evidence."""
+    with connection.transaction():
+        connection.execute("DELETE FROM entreprise_email_tokens WHERE expires_at < now()-interval '7 days'")
+        connection.execute("DELETE FROM entreprise_auth_limits WHERE expires_at < now()-interval '7 days'")
