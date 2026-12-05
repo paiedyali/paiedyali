@@ -467,12 +467,23 @@ def parse(path=None, *, text=None):
         q["groups"]=dict(groups)
         q["delta"]=None if q["pat"] is None else sum(x[1] for x in groups.values())-q["pat"]
     return found,errors
-# Rotate the uploader key to discard the previous widget and its uploaded file.
+# Remove this enterprise upload from the pinned Streamlit 1.39 memory manager.
 def finish_analysis():
-    st.session_state["entreprise_upload_generation"]=st.session_state.get("entreprise_upload_generation",0)+1
+    from streamlit.runtime.scriptrunner import get_script_run_ctx
+    generation=st.session_state.get("entreprise_upload_generation",0)
+    key=f"entreprise_pdf_{generation}"
+    uploaded=st.session_state.get(key)
+    ctx=get_script_run_ctx()
+    if uploaded is not None:
+        if ctx is None:
+            raise RuntimeError("No session context")
+        ctx.uploaded_file_mgr.remove_file(ctx.session_id,uploaded.file_id)
+        uploaded.close()
+    st.session_state.pop(key,None)
+    st.session_state["entreprise_upload_generation"]=generation+1
 
 if st.button("Terminer l’analyse et effacer les données",key="entreprise_finish",on_click=finish_analysis):
-    st.success("Analyse terminée. Import retiré de la session.")
+    st.success("Analyse terminée. Import retiré de la session ; aucun rapport n’est conservé dans un historique.")
     st.stop()
 generation=st.session_state.get("entreprise_upload_generation",0)
 uploaded=st.file_uploader("Importer les bulletins PDF originaux Quadra",type="pdf",key=f"entreprise_pdf_{generation}")
