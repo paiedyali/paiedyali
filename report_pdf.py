@@ -145,7 +145,7 @@ def make_report(siret, period, employees, estimated=False, company_name=None, pr
                  spaceAfter=6))
     styles.add(ParagraphStyle(name="PDSection", parent=styles["Heading2"],
                  textColor=NAVY, fontName="Helvetica-Bold", fontSize=12, leading=15,
-                 spaceBefore=13, spaceAfter=6))
+                 spaceBefore=13, spaceAfter=6, keepWithNext=True))
     styles.add(ParagraphStyle(name="PDSmall", parent=styles["Normal"],
                  fontName="Helvetica", fontSize=8, leading=11, textColor=GRAY))
     styles.add(ParagraphStyle(name="PDCell", parent=styles["Normal"],
@@ -303,7 +303,9 @@ def make_report(siret, period, employees, estimated=False, company_name=None, pr
 
     # Keep accounting control figures available without crowding the employer dashboard.
     story.append(Paragraph("Annexe technique — contrôle des cotisations",styles["PDSection"]))
-    story.append(Paragraph("Montants comptabilisés sur les bulletins, solde TA annuel inclus. Réservé au rapprochement comptable.",styles["PDSmall"]))
+    technical_intro=Paragraph("Montants comptabilisés sur les bulletins, solde TA annuel inclus. Réservé au rapprochement comptable.",styles["PDSmall"])
+    technical_intro.keepWithNext=True
+    story.append(technical_intro)
     technical_rows=[[P("Périmètre","PDCellHead"),P("Salariales","PDCellHeadRight"),P("Patronales","PDCellHeadRight"),P("Total","PDCellHeadRight")]]
     for e in ordered:
         technical_rows.append([P(str(e["name"])+" - "+str(e["mat"])),P(fmt(e["sal"]),"PDCellRight"),P(fmt(e["pat"]),"PDCellRight"),P(fmt(e["sal"]+e["pat"]),"PDCellRight")])
