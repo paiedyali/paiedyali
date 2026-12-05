@@ -79,3 +79,16 @@ class BillingTests(unittest.TestCase):
         self.assertFalse(opts["tax_id_collection"]["enabled"])
         self.assertEqual(opts["billing_address_collection"],"required")
         self.assertEqual(opts["customer_update"]["address"],"auto")
+
+    def test_sepa_initial_invoice_payment(self):
+        session={"livemode":True,"mode":"subscription","status":"complete","payment_status":"unpaid","subscription":"sub_live","customer":"cus_live"}
+        invoice={"billing_reason":"subscription_create","subscription":"sub_live","customer":"cus_live","livemode":True,"status":"paid","paid":True,"amount_paid":2280}
+        sub={"id":"sub_live","customer":"cus_live","livemode":True,"status":"active","latest_invoice":invoice}
+        self.assertEqual(checkout_transition(session,live=True,subscription=sub),"paid")
+        for key,value in [("billing_reason","subscription_cycle"),("status","open"),("paid",False),("amount_paid",0),("customer","other"),("subscription","other"),("livemode",False)]:
+            modified=deepcopy(sub);modified["latest_invoice"][key]=value
+            self.assertIsNone(checkout_transition(session,live=True,subscription=modified),key)
+    def test_sepa_processing_cannot_access(self):
+        for status in ("open","uncollectible","void"):
+            s=deepcopy(self.s);s["latest_invoice"].update(status=status,paid=False,amount_paid=0)
+            self.assertFalse(self.access(s))
