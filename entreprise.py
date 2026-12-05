@@ -645,8 +645,7 @@ if all_cost_known and cout_global>0:
             width=person["cout"]*100/cout_global
             cost_bars.append(f'<div style="margin:12px 0"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#15354a;font-size:.9rem"><span>{label}</span><b>{amount} · {share}</b></div><div style="height:9px;background:#e5eef0;border-radius:8px;margin-top:5px"><div style="height:9px;width:{width:.4f}%;background:#117a75;border-radius:8px"></div></div></div>')
         st.markdown('<div style="background:white;border:1px solid #dce6e9;border-radius:14px;padding:18px;color:#15354a"><b>Répartition du coût employeur</b>'+''.join(cost_bars)+'</div>',unsafe_allow_html=True)
-    st.dataframe(rank_rows,hide_index=True,use_container_width=True)
-    st.caption("Part du coût global = coût du salarié / coût total employeur × 100. Arrondi à deux décimales.")
+    st.caption("Part du coût global = coût du salarié / coût total employeur × 100. Le tableau récapitulatif figure plus bas.")
 
 if not contributions_incomplete and all_pas_known:
     st.metric("Total à verser aux organismes et à la DGFiP",
@@ -804,7 +803,7 @@ summary_rows.append({"Salarié":"TOTAL","Matricule":"","SIRET":"",
                      "PAS":display_amount(total_pas),"Coût employeur":display_amount(cout_global),
                      "Part du coût global":pct(cout_global,cout_global) if cout_global is not None else "—"})
 st.dataframe(summary_rows,hide_index=True,use_container_width=True)
-st.caption("Cotisations sociales : total salarial et patronal, hors PAS. Périmètre : bulletins analysés.")
+st.caption("Cotisations sociales : total salarial et patronal, hors PAS. Montants comptabilisés sur les bulletins, solde TA annuel inclus le cas échéant.")
 st.subheader("Cotisations par salarié et par organisme")
 if contributions_incomplete or collector_uncertain:
     st.warning("Ventilation par organisme non disponible : des montants restent à rapprocher ou une réduction générale reste à répartir. Consultez les détails individuels.")
@@ -854,7 +853,7 @@ for p in people.values():
         a,b=st.columns(2)
         a.metric("Salaire brut",euro(p["brut"]) if p["brut"] is not None else "Non déterminé")
         b.metric("Net à verser",euro(p["net"]) if p["net"] is not None else "Non déterminé")
-        with st.expander("Détail technique des cotisations",expanded=False):
+        if st.checkbox("Détail technique des cotisations",key="pd_tech_metrics_"+p["siret"]+"_"+p["mat"]):
             a,b=st.columns(2)
             a.metric("Cotisations patronales",euro(pat) if not p_incomplete else "À vérifier")
             b.metric("Cotisations salariales",euro(sal) if not p_incomplete else "À vérifier")
@@ -918,7 +917,7 @@ for p in people.values():
                 qualifier="Ventilation indicative — vérifier les organismes." if p["estimated_split"] is not None or p["unknown"] or p["collector_ambiguity"] else "Parts salariales et patronales, hors PAS."
                 st.markdown('<div style="background:white;border:1px solid #dce6e9;border-radius:14px;padding:18px;color:#15354a"><b>Répartition des cotisations sociales du salarié</b>'+''.join(individual_bars)+'<div style="color:#536a79;font-size:.8rem;margin-top:12px">'+escape(qualifier)+'</div></div>',unsafe_allow_html=True)
             st.dataframe([{k:v for k,v in row.items() if k not in ("Salariales","Patronales")} for row in detail],hide_index=True,use_container_width=True)
-            with st.expander("Ventilation salariale et patronale",expanded=False):
+            if st.checkbox("Ventilation salariale et patronale",key="pd_tech_organisms_"+p["siret"]+"_"+p["mat"]):
                 st.dataframe(detail,hide_index=True,use_container_width=True)
             st.caption("Part des cotisations = cotisations de cet organisme / cotisations totales du salarié. « — » si le total est nul.")
         if p["delta"]==0 and not p_incomplete:
