@@ -43,6 +43,12 @@ button[kind="primary"],[data-testid="stFormSubmitButton"] button {background:#11
 [data-testid="stMarkdownContainer"] a {color:#117a75;}
 .pd-hero p {color:#d3e6e8!important;}
 @media(max-width:700px){.block-container{padding:1.25rem 1rem 2rem;}}
+/* Explicit foreground and background for link buttons and uploader, regardless of browser theme. */
+[data-testid="stFileUploaderDropzone"] button,[data-testid="stFileUploaderDropzone"] button *,[data-testid="stLinkButton"] a,[data-testid="stLinkButton"] a *,[data-testid="stLinkButton"] button,[data-testid="stLinkButton"] button * {color:#ffffff!important;}
+[data-testid="stFileUploaderDropzone"] button,[data-testid="stLinkButton"] a,[data-testid="stLinkButton"] button {background:#117a75!important;border:1px solid #117a75!important;border-radius:9px;}
+[data-testid="stFileUploaderDropzone"] button:hover,[data-testid="stLinkButton"] a:hover,[data-testid="stLinkButton"] button:hover {background:#0c625e!important;border-color:#0c625e!important;}
+[data-testid="stButton"] button[kind="secondary"] {background:white!important;border:1px solid #b9cbd0!important;color:#15354a!important;}
+[data-testid="stAlert"] p,[data-testid="stAlert"] li,[data-testid="stAlert"] strong {color:#15354a!important;}
 </style>
 """
 def brand(st, employee=False):
