@@ -28,3 +28,10 @@ DPA https://render.com/dpa : vérifier couverture contractuelle du compte, annex
 - [ ] Responsable incident désigné, revue juridique et publication des versions définitives.
 - [ ] Ne pas ouvrir aux bulletins réels avant validation.
 Sources : https://www.cnil.fr/fr/securite-tracer-les-operations ; https://www.cnil.fr/fr/minimiser-les-donnees-collectees ; https://www.cnil.fr/fr/notifier-une-violation-de-donnees-personnelles
+
+## Revue documentaire Render — 7 décembre 2026
+- DPA public : https://render.com/dpa ; section 6.2.3, CCT module 3 lorsque PaieDyali est sous-traitant et Render sous-traitant ultérieur ; section 6.2.2, module 2 lorsque PaieDyali est responsable. La section 6.3.9 prévoit la signature réputée des CCT lors de la conclusion du DPA.
+- Registre officiel DPF : https://www.dataprivacyframework.gov/participant/9348 ; certification active Non-HR Data. Ne pas considérer automatiquement les bulletins comme couverts ou exclus sans qualification du transfert.
+- Documentation sécurité : https://render.com/docs/certifications-compliance ; SOC 2 Type II et ISO 27001 déclarés ; DPA accessible à tous les workspaces via le centre documentaire.
+- Décision : conserver Render et l'architecture sans archivage salarial durable. Les traitements en mémoire en Oregon constituent néanmoins un transfert ; les clauses contractuelles et certifications ne suffisent pas seules à conclure à la conformité.
+- Reste à obtenir : DPA effectivement applicable au compte PaieDyali, qualification DPF ou CCT pour les données de paie, annexe des mesures techniques, analyse des risques du transfert et des accès administratifs, notifications des sous-traitants, vérification de la purge et de la durée résiduelle en mémoire. Ne pas ouvrir aux bulletins réels avant validation de ces conditions.
