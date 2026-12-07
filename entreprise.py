@@ -468,8 +468,10 @@ def parse(path=None, *, text=None):
         q["delta"]=None if q["pat"] is None else sum(x[1] for x in groups.values())-q["pat"]
     return found,errors
 # Rotate the uploader key to discard the previous widget and its uploaded file.
+from entreprise_privacy import purge_analysis
+
 def finish_analysis():
-    st.session_state["entreprise_upload_generation"]=st.session_state.get("entreprise_upload_generation",0)+1
+    purge_analysis()
 
 if st.button("Terminer l’analyse et effacer les données",key="entreprise_finish",on_click=finish_analysis):
     st.success("Analyse terminée. Import retiré de la session.")
@@ -477,17 +479,21 @@ if st.button("Terminer l’analyse et effacer les données",key="entreprise_fini
 generation=st.session_state.get("entreprise_upload_generation",0)
 uploaded=st.file_uploader("Importer les bulletins PDF originaux Quadra",type="pdf",key=f"entreprise_pdf_{generation}")
 if uploaded is None:st.stop()
-if uploaded.size>15*1024*1024:st.error("PDF trop volumineux");st.stop()
+if uploaded.size>15*1024*1024:
+    purge_analysis()
+    st.error("PDF trop volumineux");st.stop()
 try:
     # Pipe directly to Poppler: no application-created PDF on disk.
     raw=subprocess.run(["pdftotext","-layout","-","-"],input=uploaded.getvalue(),
                        stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
                        timeout=30,check=True).stdout.decode("utf8")
     if "##BULLETIN##" in raw or ("A déduire" in raw and "Charges patronales" in raw and "BULLETIN DE SALAIRE" in raw) or not ("Montant salarial" in raw and "Mt patronal" in raw):
+        purge_analysis()
         st.error("Importez le PDF original Quadra transmis par votre cabinet comptable.");st.stop()
     people,errors=parse(text=raw)
     del raw
 except Exception:
+    purge_analysis()
     st.error("Lecture impossible. Vérifiez le PDF original.");st.stop()
 def validate_scope(people, errors, siren, maximum):
     if errors or not people or len({key[1] for key in people}) != 1:
@@ -500,6 +506,7 @@ def validate_scope(people, errors, siren, maximum):
 
 scope_error=validate_scope(people,errors,subscribed_siren,max_employees)
 if scope_error:
+    purge_analysis()
     st.error(scope_error);st.stop()
 st.caption(f"Périmètre : {len(people)} salarié(s) identifié(s) dans les bulletins importés.")
 CATEGORIES=["URSSAF","RETRAITE","PREVOYANCE","MUTUELLE","AUTRES"]
