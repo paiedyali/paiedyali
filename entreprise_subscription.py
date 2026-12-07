@@ -8,6 +8,7 @@ import re
 import time
 import stripe
 import streamlit as st
+from entreprise_privacy import purge_analysis
 from entreprise_catalogue import PLANS, PORTAL_CONFIGURATION, render_offer
 from entreprise_identity import connect, identity_ui
 from entreprise_schema import install_schema
@@ -65,6 +66,7 @@ def require_subscription():
                 render_offer(st)
             row = identity_ui(st,base,password_ok)
             if st.button("Se déconnecter",key="identity_logout"):
+                purge_analysis()
                 st.session_state.pop("entreprise_identity",None)
                 st.rerun()
             st.success("Adresse e-mail confirmée.")
@@ -100,6 +102,7 @@ def require_subscription():
         st.stop()
     account = accounts[email]
     if st.button("Se déconnecter", key="entreprise_logout"):
+        purge_analysis()
         st.session_state.pop("entreprise_login", None)
         st.rerun()
     siren = account.get("siren", "")
