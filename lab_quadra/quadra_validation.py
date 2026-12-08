@@ -234,7 +234,7 @@ def parse(path=None, *, text=None):
         q["pages"].append(n)
         company_match=re.search(r"(?im)^\s*Soci[eé]t[eé]\s+([^\n]+)",p)
         if company_match and not q["company"]:
-            q["company"]=company_match.group(1).strip()
+            q["company"]=re.sub(r"(?i)\s+BULLETIN\s+DE\s+SALAIRE\s*$", "", company_match.group(1)).strip()
         ll=p.splitlines()
         normalized_page=normalized_label(p)
         q["food_context"]=q.get("food_context",False) or "COMMERCE DE DETAIL ALIMENTAIRE NON SPECIALISE" in normalized_page
@@ -498,7 +498,9 @@ def finish_analysis():
             raise RuntimeError("No session context")
         ctx.uploaded_file_mgr.remove_file(ctx.session_id,uploaded.file_id)
         uploaded.close()
-    st.session_state.pop(key,None)
+    for state_key in list(st.session_state.keys()):
+        if str(state_key).startswith(("entreprise_pdf_","pd_tech_metrics_","pd_tech_organisms_")):
+            st.session_state.pop(state_key,None)
     st.session_state["entreprise_upload_generation"]=generation+1
 
 if st.button("Terminer l’analyse et effacer les données",key="entreprise_finish",on_click=finish_analysis):
@@ -507,18 +509,18 @@ if st.button("Terminer l’analyse et effacer les données",key="entreprise_fini
 generation=st.session_state.get("entreprise_upload_generation",0)
 uploaded=st.file_uploader("Importer les bulletins PDF originaux Quadra",type="pdf",key=f"entreprise_pdf_{generation}")
 if uploaded is None:st.stop()
-if uploaded.size>15*1024*1024:st.error("PDF trop volumineux");st.stop()
+if uploaded.size>15*1024*1024:finish_analysis();st.error("PDF trop volumineux");st.stop()
 try:
     # Pipe directly to Poppler: no application-created PDF on disk.
     raw=subprocess.run(["pdftotext","-layout","-","-"],input=uploaded.getvalue(),
                        stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
                        timeout=30,check=True).stdout.decode("utf8")
     if "##BULLETIN##" in raw or ("A déduire" in raw and "Charges patronales" in raw and "BULLETIN DE SALAIRE" in raw) or not ("Montant salarial" in raw and "Mt patronal" in raw):
-        st.error("Importez le PDF original Quadra transmis par votre cabinet comptable.");st.stop()
+        finish_analysis();st.error("Importez le PDF original Quadra transmis par votre cabinet comptable.");st.stop()
     people,errors=parse(text=raw)
     del raw
 except Exception:
-    st.error("Lecture impossible. Vérifiez le PDF original.");st.stop()
+    finish_analysis();st.error("Lecture impossible. Vérifiez le PDF original.");st.stop()
 def validate_scope(people, errors, siren, maximum):
     if errors or not people or len({key[1] for key in people}) != 1:
         return "Dossier ou période incohérents, ou lecture incomplète."
@@ -531,16 +533,19 @@ def validate_scope(people, errors, siren, maximum):
 # Identify the single SIREN from the imported document, not an account.
 # Preserve original scope checks (one company and one period per import).
 if errors or not people:
+    finish_analysis()
     st.error("Dossier ou période incohérents, ou lecture incomplète.")
     st.stop()
 siren_set={key[0][:9] for key in people}
 if len(siren_set)!=1:
+    finish_analysis()
     st.error("Importez un seul SIREN par analyse.")
     st.stop()
 subscribed_siren=next(iter(siren_set))
 max_employees=len(people)
 scope_error=validate_scope(people,errors,subscribed_siren,max_employees)
 if scope_error:
+    finish_analysis()
     st.error(scope_error);st.stop()
 st.caption(f"Périmètre : {len(people)} salarié(s) identifié(s) dans les bulletins importés.")
 CATEGORIES=["URSSAF","RETRAITE","PREVOYANCE","MUTUELLE","AUTRES"]
