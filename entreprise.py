@@ -215,7 +215,7 @@ def parse(path=None, *, text=None):
         q["pages"].append(n)
         company_match=re.search(r"(?im)^\s*Soci[eé]t[eé]\s+([^\n]+)",p)
         if company_match and not q["company"]:
-            q["company"]=company_match.group(1).strip()
+            q["company"]=re.sub(r"(?i)\s+BULLETIN\s+DE\s+SALAIRE\s*$", "", company_match.group(1)).strip()
         ll=p.splitlines()
         normalized_page=normalized_label(p)
         q["food_context"]=q.get("food_context",False) or "COMMERCE DE DETAIL ALIMENTAIRE NON SPECIALISE" in normalized_page
