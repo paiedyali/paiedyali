@@ -13,6 +13,7 @@ from entreprise_identity import connect, identity_ui
 from entreprise_schema import install_schema, purge_expired_security_records
 from entreprise_billing import billing_ui, require_key, tax_options
 from entreprise_catalogue import billing_catalogue
+from entreprise_privacy import purge_analysis
 
 def password_ok(password, encoded):
     try:
@@ -66,6 +67,7 @@ def require_subscription():
                     st.session_state['entreprise_security_purge_done']=True
             row = identity_ui(st,base,password_ok)
             if st.sidebar.button("Se déconnecter",key="identity_logout"):
+                purge_analysis()
                 st.session_state.pop("entreprise_identity",None)
                 st.rerun()
             st.sidebar.caption("Compte confirmé · SIREN "+row["siren"])
@@ -100,6 +102,7 @@ def require_subscription():
         st.stop()
     account = accounts[email]
     if st.button("Se déconnecter", key="entreprise_logout"):
+        purge_analysis()
         st.session_state.pop("entreprise_login", None)
         st.rerun()
     siren = account.get("siren", "")

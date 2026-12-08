@@ -216,10 +216,10 @@ def make_report(siret, period, employees, estimated=False, company_name=None, pr
     rows=[[P("Organisme","PDCellHead")]+[P(x,"PDCellHeadRight") for x in ["Montant","Part"]]]
     for k,label in zip(KEYS,LABELS):
         amount=monthly_groups[k]
-        rows.append([P(label),P(fmt(amount),"PDCellRight"),P(percent(amount,social),"PDCellRight")])
+        rows.append([P(label),P(fmt(amount),"PDCellRight"),P(percent(amount,monthly_social),"PDCellRight")])
+    rows.append([P("TOTAL COTISATIONS DU MOIS"),P(fmt(monthly_social),"PDCellRight"),P(percent(monthly_social,monthly_social),"PDCellRight")])
     if annual_ta:
-        rows.append([P("Solde TA annuel"),P(fmt(annual_ta),"PDCellRight"),P(percent(annual_ta,social),"PDCellRight")])
-    rows.append([P("TOTAL COTISATIONS SOCIALES"),P(fmt(social),"PDCellRight"),P(percent(social,social),"PDCellRight")])
+        rows.append([P("Solde TA annuel (hors mois)"),P(fmt(annual_ta),"PDCellRight"),P("-","PDCellRight")])
     rows.append([P("DGFiP - PAS"),P(fmt(pas),"PDCellRight"),P("-","PDCellRight")])
     rows.append([P("TOTAL À VERSER (MENSUEL + PAS)"),P(fmt(overall),"PDCellRight"),P("-","PDCellRight")])
     story.append(table(rows,[90*mm,46*mm,32*mm],total=True))
@@ -276,10 +276,10 @@ def make_report(siret, period, employees, estimated=False, company_name=None, pr
         details=[[P("Organisme","PDCellHead")]+[P(x,"PDCellHeadRight") for x in ["Montant","Part"]]]
         for k,label in zip(KEYS,LABELS):
             amount=sum(e["groups"].get(k,(0,0)))-(employee_ta if k=="URSSAF" else 0)
-            details.append([P(label),P(fmt(amount),"PDCellRight"),P(percent(amount,subtotal),"PDCellRight")])
+            details.append([P(label),P(fmt(amount),"PDCellRight"),P(percent(amount,subtotal-employee_ta),"PDCellRight")])
+        details.append([P("TOTAL COTISATIONS DU MOIS"),P(fmt(subtotal-employee_ta),"PDCellRight"),P(percent(subtotal-employee_ta,subtotal-employee_ta),"PDCellRight")])
         if employee_ta:
-            details.append([P("Solde TA annuel"),P(fmt(employee_ta),"PDCellRight"),P(percent(employee_ta,subtotal),"PDCellRight")])
-        details.append([P("TOTAL COTISATIONS SOCIALES"),P(fmt(subtotal),"PDCellRight"),P(percent(subtotal,subtotal),"PDCellRight")])
+            details.append([P("Solde TA annuel (hors mois)"),P(fmt(employee_ta),"PDCellRight"),P("-","PDCellRight")])
         details.append([P("DGFiP - PAS"),P(fmt(e["pas"]),"PDCellRight"),P("-","PDCellRight")])
         details.append([P("TOTAL À VERSER (MENSUEL + PAS)"),P(fmt(with_pas),"PDCellRight"),P("-","PDCellRight")])
         section.append(table(details,[90*mm,46*mm,32*mm],total=True))
@@ -288,7 +288,7 @@ def make_report(siret, period, employees, estimated=False, company_name=None, pr
 
     story += [Spacer(1, 8*mm),
               Paragraph("Les parts des salariés sont calculées sur le coût global employeur. "
-              "Les parts des organismes sont calculées sur les cotisations sociales, hors prélèvement à la source. "
+              "Les parts des organismes sont calculées sur les cotisations du mois, hors PAS et solde TA annuel. "
               "DGFiP - PAS est un prélèvement fiscal distinct, retenu sur le salaire net.",
               styles["PDSmall"])]
     if annual_ta:
