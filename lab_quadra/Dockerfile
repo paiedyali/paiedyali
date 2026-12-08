@@ -11,4 +11,4 @@ COPY lab_quadra/test_regression_semantics.py /app/lab_quadra/test_regression_sem
 COPY lab_quadra/test_reduction_2026.py /app/lab_quadra/test_reduction_2026.py
 COPY lab_quadra/quadra_validation.py lab_quadra/entreprise_design.py lab_quadra/report_pdf_validation.py lab_quadra/reduction_validation.py /app/lab_quadra/
 RUN python -m compileall -q lab_quadra && python -c 'from lab_quadra.silae import parse_text; assert callable(parse_text)' && python -m unittest lab_quadra.test_regression_semantics lab_quadra.test_reduction_2026
-CMD ["sh","-c","streamlit run lab_quadra/app.py --server.address 0.0.0.0 --server.port ${PORT:-10000} --server.headless true --browser.gatherUsageStats false"]
+CMD ["sh","-c","streamlit run lab_quadra/app.py --server.address 0.0.0.0 --server.port ${PORT:-10000} --server.headless true --server.disconnectedSessionTTL 0 --browser.gatherUsageStats false"]
