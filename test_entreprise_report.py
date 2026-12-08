@@ -25,3 +25,11 @@ class ReportTests(unittest.TestCase):
             text=" ".join(p.get_text() for p in doc)
             for expected in ("3 089,64","1 091,51","419,18","1 510,69","1,87"):
                 self.assertIn(expected,text)
+
+    def test_monthly_share_excludes_annual_tax(self):
+        e={"name":"Demo","mat":"1","gross":100000,"net":80000,"pas":0,"cost":130000,"sal":20000,"pat":30000,"annual_ta":10000,"groups":{"URSSAF":[10000,20000],"RETRAITE":[10000,10000]}}
+        with fitz.open(stream=make_report("000000000","11/2026",[e]),filetype="pdf") as doc:
+            text=" ".join(p.get_text() for p in doc)
+            self.assertIn("50,00 %",text)
+            self.assertIn("TOTAL COTISATIONS DU MOIS",text)
+            self.assertIn("Solde TA annuel (hors mois)",text)
