@@ -106,6 +106,10 @@ def checkout_customer_options():
     # B2B identity is already recorded by SIREN; VAT ID is not mandatory.
     return {"billing_address_collection":"required","customer_update":{"address":"auto","name":"auto"},"tax_id_collection":{"enabled":False}}
 
+def checkout_payment_methods(live=False):
+    # Launch with recurring cards only. SEPA remains available in sandbox.
+    return ["card","sepa_debit"] if not live and os.getenv("ENTREPRISE_TEST_SEPA")=="1" else ["card"]
+
 def begin_checkout(secret,base,row,plan,customer,live=False):
     require_key(secret,live)
     p=check_price(secret,plan,live)
@@ -136,7 +140,7 @@ def begin_checkout(secret,base,row,plan,customer,live=False):
         line_items=[{"price":plan.price,"quantity":1,**tax["line_item"]}],metadata=metadata,
         subscription_data={"metadata":metadata},
         automatic_tax={"enabled":not live},**checkout_customer_options(),
-        payment_method_types=["card","sepa_debit"] if live or os.getenv("ENTREPRISE_TEST_SEPA")=="1" else ["card"],success_url=base+"/?espace=entreprise",
+        payment_method_types=checkout_payment_methods(live),success_url=base+"/?espace=entreprise",
         cancel_url=base+"/?espace=entreprise",
         idempotency_key="pd-ent-checkout-"+str(attempt["id"]),**opts)
     if session.get("livemode") is not live or session.get("customer")!=customer:
