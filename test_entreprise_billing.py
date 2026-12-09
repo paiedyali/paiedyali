@@ -92,3 +92,11 @@ class BillingTests(unittest.TestCase):
         for status in ("open","uncollectible","void"):
             s=deepcopy(self.s);s["latest_invoice"].update(status=status,paid=False,amount_paid=0)
             self.assertFalse(self.access(s))
+
+    def test_launch_card_only(self):
+        from entreprise_billing import checkout_payment_methods
+        with patch.dict("os.environ",{"ENTREPRISE_TEST_SEPA":"1"}):
+            self.assertEqual(checkout_payment_methods(True),["card"])
+            self.assertEqual(checkout_payment_methods(False),["card","sepa_debit"])
+        with patch.dict("os.environ",{"ENTREPRISE_TEST_SEPA":"0"}):
+            self.assertEqual(checkout_payment_methods(False),["card"])
