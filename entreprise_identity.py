@@ -153,6 +153,8 @@ def identity_ui(st,base,password_ok):
                 del st.query_params[purpose]
                 st.session_state["identity_notice"]=("Adresse e-mail confirmée. Connectez-vous." if purpose=="verify" else "Mot de passe modifié. Connectez-vous avec le nouveau mot de passe.") if ok else "Lien invalide ou expiré. Demandez un nouveau lien si nécessaire."
                 st.session_state.pop("entreprise_identity",None)
+                st.session_state.pop("pd_registration_complete",None)
+                st.session_state["pd_auth_mode"] = "Connexion"
                 st.rerun()
             st.stop()
     notice=st.session_state.pop("identity_notice",None)
@@ -164,6 +166,13 @@ def identity_ui(st,base,password_ok):
         if row and row["verified_at"] and secrets.compare_digest(row["password_hash"],identity["hash"]):
             return row
         st.session_state.pop("entreprise_identity",None)
+    if st.session_state.get("pd_registration_complete"):
+        st.success("**Confirmez votre adresse e-mail**\n\nUn lien de confirmation vous a été envoyé. Consultez votre boîte de réception et, si nécessaire, vos courriers indésirables.")
+        if st.button("Retour à la connexion", key="pd_registration_back", type="primary"):
+            st.session_state.pop("pd_registration_complete", None)
+            st.session_state["pd_auth_mode"] = "Connexion"
+            st.rerun()
+        st.stop()
     live=os.getenv("ENTREPRISE_LIVE_ENABLED")=="1"
     from entreprise_design import auth_hero
     left,right=st.columns([1,1],gap="large")
@@ -205,7 +214,8 @@ def identity_ui(st,base,password_ok):
                         token=register(email,siren,company,pw,plan.maximum)
                         if token:
                             send_token(email,token,"verify",base)
-                            st.success("**Confirmez votre adresse e-mail**\n\nUn lien de confirmation vous a été envoyé. Consultez votre boîte de réception et, si nécessaire, vos courriers indésirables.")
+                            st.session_state["pd_registration_complete"] = True
+                            st.rerun()
                         else:
                             st.warning("Inscription momentanément indisponible. Réessayez plus tard.")
                     except ValueError as exc: st.error(str(exc))
