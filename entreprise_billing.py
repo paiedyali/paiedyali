@@ -3,7 +3,7 @@ import logging
 import os
 import time
 import stripe
-from entreprise_catalogue import PLANS, PORTAL_CONFIGURATION, billing_catalogue
+from entreprise_catalogue import PLANS, PORTAL_CONFIGURATION, PROMO_LIMIT, PROMO_MONTHS, billing_catalogue
 from entreprise_identity import connect
 from entreprise_promo import reserve_checkout, record_checkout, reconcile_checkout
 
@@ -178,7 +178,21 @@ def billing_ui(st,secret,base,row,live=False):
             return row["siren"],plan.maximum
         st.warning("Abonnement non réglé ou en cours de validation. Accès aux analyses bloqué.")
         st.stop()
-    st.info(f"Offre de lancement, si une place est disponible : {plan.launch} € HT/mois pendant 6 mois, puis {plan.normal} € HT/mois. TVA en sus.")
+    # Display the offer using the same eligibility rules as reserve_checkout.
+    # The final reservation remains atomic when the user starts Checkout.
+    with connect() as c:
+        attempt = c.execute("SELECT promo FROM entreprise_checkout_attempts WHERE siren=%s AND state IN ('pending','open')", (row["siren"],)).fetchone()
+        slot = c.execute("SELECT state FROM entreprise_promo_slots WHERE siren=%s", (row["siren"],)).fetchone()
+        count = c.execute("SELECT count(*) AS n FROM entreprise_promo_slots").fetchone()["n"]
+    eligible = bool(attempt["promo"]) if attempt else slot is None and count < PROMO_LIMIT
+    if eligible:
+        st.markdown(f"**Offre de lancement réservée aux {PROMO_LIMIT} premiers abonnés**")
+        st.markdown(f"### {plan.launch} € HT/mois · ~~{plan.normal} €~~")
+        st.write(f"Tarif préférentiel pendant les {PROMO_MONTHS} premiers mois, puis {plan.normal} € HT/mois à partir du 7ᵉ mois.")
+        st.caption("TVA en sus. Offre confirmée lors de la souscription.")
+    else:
+        st.markdown(f"### {plan.normal} € HT/mois")
+        st.caption("TVA en sus.")
     if st.button("Souscrire" if live else "Souscrire en mode test",type="primary"):
         session=begin_checkout(secret,base,row,plan,customer,live)
         if session.get("status")=="open" and session.get("url"):
