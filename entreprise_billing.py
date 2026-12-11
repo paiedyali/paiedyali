@@ -156,9 +156,17 @@ def billing_ui(st,secret,base,row,live=False):
     if not live:
         st.caption("Mode test Stripe — aucun débit réel.")
     st.write(f"Formule : {plan.label} salariés · {plan.normal} € HT/mois")
-    customer=customer_for(secret,row,live)
-    refresh_open(secret,row["siren"],live)
-    subs=subscriptions(secret,customer)
+    stage="customer_for"
+    try:
+        customer=customer_for(secret,row,live)
+        stage="refresh_open"
+        refresh_open(secret,row["siren"],live)
+        stage="subscriptions"
+        subs=subscriptions(secret,customer)
+    except Exception as exc:
+        log.warning("Billing failure stage=%s type=%s sqlstate=%s http_status=%s",stage,type(exc).__name__,getattr(exc,"sqlstate",None),getattr(exc,"http_status",None))
+        st.error("Service de facturation momentanément indisponible. Votre compte reste enregistré.")
+        st.stop()
     active=any(paid_access(s,customer,row["siren"],plan.price,live=live) for s in subs)
     if any(s.get("status") in BLOCKING for s in subs):
         if st.button("Gérer mon abonnement" if live else "Gérer mon abonnement test"):
