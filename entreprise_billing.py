@@ -1,5 +1,8 @@
 """Self-service billing; explicit isolated live configuration required."""
 import logging
+import json
+from urllib.parse import urlsplit
+import streamlit.components.v1 as components
 import os
 import time
 import stripe
@@ -193,10 +196,21 @@ def billing_ui(st,secret,base,row,live=False):
     else:
         st.markdown(f"### {plan.normal} € HT/mois")
         st.caption("TVA en sus.")
-    if st.button("Souscrire" if live else "Souscrire en mode test",type="primary"):
+    if st.button("Souscrire et accéder au paiement" if live else "Souscrire en mode test",type="primary"):
         session=begin_checkout(secret,base,row,plan,customer,live)
         if session.get("status")=="open" and session.get("url"):
-            st.link_button("Continuer vers le paiement" if live else "Continuer vers le paiement test",session.url)
+            checkout_url = session.url
+            parsed = urlsplit(checkout_url)
+            if parsed.scheme != "https" or parsed.hostname != "checkout.stripe.com" or parsed.username or parsed.password:
+                raise ValueError("Unexpected checkout URL")
+            st.caption("Redirection vers le paiement sécurisé Stripe…")
+            components.html(
+                "<script>try { window.top.location.assign(" +
+                json.dumps(checkout_url).replace("<", "\\u003c") +
+                "); } catch (e) { /* Browser sandbox: use the visible fallback. */ }</script>",
+                height=0,
+            )
+            st.link_button("Ouvrir le paiement si la redirection ne démarre pas", checkout_url)
         else:
             st.info("Actualisez votre espace pour vérifier le paiement.")
     st.stop()
